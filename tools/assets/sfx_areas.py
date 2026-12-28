@@ -659,7 +659,9 @@ def response_melee_tags(name, root):
         resp_skip, melee_skip, _ = sfx_use.analyse(name, root.parent)
     except (OSError, ValueError, KeyError):
         resp_skip, melee_skip = [], []
-    projectiles, responses, melee = sfx_use.read_weapons(base / "weapons.bin")
+    import pc_map
+    is_pc = name in pc_map.PC_MP_MAPS
+    projectiles, responses, melee = sfx_use.read_weapons(base / "weapons.bin", exact_tail=is_pc)
     resp = {s for row in projectiles for m in range(sfx_use.RESPONSES) if row[m] < len(responses) for s in responses[row[m]] if s != NONE_TAG}
     return resp - set(resp_skip), {s for s in melee if s != NONE_TAG} - set(melee_skip)
 
@@ -860,8 +862,138 @@ def quality_status(plan, encoded, encoded_digest, digest):
 
 
 
+def pc_weapons_pins(wbin_path, skip_kinds=0):
+    """Exact sound tags pinned by src/level.c from a PC MP map's weapons.bin (base + PCW1 trailer,
+    skipping player weapon kinds in skip_kinds): returns (wpn_2p, full_perms, resp_1p)."""
+    import export_weapons as ew
+    import pc_weapons as pcw
+    raw = Path(wbin_path).read_bytes()
+    if raw[:4] != b"DCWP":
+        return set(), set(), set()
+    _, wc, tc, gc, vc, _ = struct.unpack_from("<6H", raw, 4)
+    w_off, t_off, g_off, v_off, _ = struct.unpack_from("<5I", raw, 16)
+    pc, _ = struct.unpack_from("<2H", raw, 36)
+    p_off, _ = struct.unpack_from("<2I", raw, 40)
+    melee_off = struct.unpack_from("<I", raw, 76)[0]
+    vwc = struct.unpack_from("<H", raw, 80)[0]
+    sound_off = struct.unpack_from("<I", raw, 92)[0]
+    w_sz, m_sz = struct.calcsize(ew.WEAPON), struct.calcsize(ew.MELEE)
+    t_hdr, e_sz = struct.calcsize(ew.TRIGGER), struct.calcsize(ew.EFFECT)
+    t_sz = t_hdr + 2 * e_sz
+    p_sz, r_sz = struct.calcsize(ew.PROJECTILE), struct.calcsize(ew.RESPONSE)
+    v_sz, g_sz = struct.calcsize(ew.VARIANT), struct.calcsize(ew.GRENADE)
+    player_kinds = wc - vwc
+    wpn_2p, full_perms, resp_1p = set(), set(), set()
+
+    def add_trig_effects(base_off, t_idx, both=True):
+        o = base_off + t_idx * t_sz + t_hdr
+        for ei in range(2 if both else 1):
+            eff = struct.unpack_from(ew.EFFECT, raw, o + ei * e_sz)
+            if eff[3] != NONE_TAG:
+                wpn_2p.add(eff[3])   # fire_sound
+            if both and eff[5] != NONE_TAG:
+                wpn_2p.add(eff[5])   # empty_sound
+
+    for k in range(player_kinds):
+        if k < 32 and (skip_kinds >> k) & 1:
+            continue
+        w = struct.unpack_from(ew.WEAPON, raw, w_off + k * w_sz)
+        if w[0] == NONE_TAG:
+            continue
+        for ti in range(w[5]):
+            add_trig_effects(t_off, w[6] + ti, both=True)
+        for s in range(ew.FP_COUNT):
+            if s not in (4, 5) and w[46 + s] != NONE_TAG:
+                wpn_2p.add(w[46 + s])
+        if w[60]:
+            if w[65] != NONE_TAG:
+                wpn_2p.add(w[65])
+            if w[66] != NONE_TAG:
+                wpn_2p.add(w[66])
+        if w[64] != NONE_TAG:
+            wpn_2p.add(w[64])
+        if melee_off:
+            mel = struct.unpack_from(ew.MELEE, raw, melee_off + k * m_sz)
+            if mel[10] != 0:
+                if mel[0] != NONE_TAG:
+                    full_perms.add(mel[0])
+                if mel[1] != NONE_TAG:
+                    full_perms.add(mel[1])
+    for k in range(player_kinds, wc):
+        w = struct.unpack_from(ew.WEAPON, raw, w_off + k * w_sz)
+        for ti in range(w[5]):
+            add_trig_effects(t_off, w[6] + ti, both=False)
+        if w[46] != NONE_TAG:
+            wpn_2p.add(w[46])   # vehicle weapon chamber reload (Rocket Warthog)
+    for vi in range(vc):
+        v = struct.unpack_from(ew.VARIANT, raw, v_off + vi * v_sz)
+        if v[22] != 0xFFFF and v[22] < tc:
+            add_trig_effects(t_off, v[22], both=True)
+    for i in range(pc):
+        p = struct.unpack_from(ew.PROJECTILE, raw, p_off + i * p_sz)
+        if p[38] != NONE_TAG:
+            wpn_2p.add(p[38])
+        if p[39] != NONE_TAG:
+            wpn_2p.add(p[39])
+    if sound_off and pc:
+        wpn_2p |= set(struct.unpack_from(f"<{pc}I", raw, sound_off + tc * 4)) - {NONE_TAG}
+    for i in range(gc):
+        g = struct.unpack_from(ew.GRENADE, raw, g_off + i * g_sz)
+        wpn_2p |= {g[17], g[20], g[21]} - {NONE_TAG}
+    idx = raw.rfind(b"PCW1")
+    if idx >= 0 and idx + pcw.PCW_HEADER.size <= len(raw):
+        _, total, nw, nt, np_, nr, _, _, _, _ = pcw.PCW_HEADER.unpack_from(raw, idx)
+        if idx + total == len(raw):
+            pw_off = idx + pcw.PCW_HEADER.size
+            pm_off = pw_off + nw * w_sz
+            pt_off = pm_off + nw * m_sz
+            pp_off = pt_off + nt * t_sz + nt * 4
+            ps_off = pp_off + np_ * p_sz
+            pr_off = ps_off + np_ * 4 + np_ * struct.calcsize(ew.PROJDMG)
+            for i in range(nw):
+                w = struct.unpack_from(ew.WEAPON, raw, pw_off + i * w_sz)
+                if w[0] == NONE_TAG:
+                    continue
+                if w[28] != NONE_TAG:
+                    wpn_2p.add(w[28])
+                for s in range(ew.FP_COUNT):
+                    if s not in (4, 5) and w[46 + s] != NONE_TAG:
+                        wpn_2p.add(w[46 + s])
+                if w[60]:
+                    if w[65] != NONE_TAG:
+                        wpn_2p.add(w[65])
+                    if w[66] != NONE_TAG:
+                        wpn_2p.add(w[66])
+                if w[64] != NONE_TAG:
+                    wpn_2p.add(w[64])
+                mel = struct.unpack_from(ew.MELEE, raw, pm_off + i * m_sz)
+                if mel[1] != NONE_TAG:
+                    wpn_2p.add(mel[1])
+                if mel[10] != 0:
+                    if mel[0] != NONE_TAG:
+                        full_perms.add(mel[0])
+                    if mel[1] != NONE_TAG:
+                        full_perms.add(mel[1])
+            for i in range(nt):
+                add_trig_effects(pt_off, i, both=True)
+            for i in range(np_):
+                p = struct.unpack_from(ew.PROJECTILE, raw, pp_off + i * p_sz)
+                if p[38] != NONE_TAG:
+                    wpn_2p.add(p[38])
+                if p[39] != NONE_TAG:
+                    wpn_2p.add(p[39])
+            if np_:
+                wpn_2p |= set(struct.unpack_from(f"<{np_}I", raw, ps_off)) - {NONE_TAG}
+            for i in range(nr):
+                r = struct.unpack_from(ew.RESPONSE, raw, pr_off + i * r_sz)
+                resp_1p |= set(r[-3:]) - {NONE_TAG}
+    return wpn_2p, full_perms, resp_1p
+
+
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    import pc_map
+    is_pc = name in pc_map.PC_MP_MAPS
     budget = int(argv[argv.index("--budget") + 1]) * 1024 if "--budget" in argv else runtime_budget_bytes(name in CAMPAIGN_MAPS)
     root = ht.ROOT / "assets_build"
     sfx_dir = Path(argv[argv.index("--out") + 1]) if "--out" in argv else root / name / "sfx"
@@ -899,7 +1031,7 @@ def main(argv):
     # plays every weapon, projectile and impact sound it reaches (weapons.c weapon_trigger_fire, projectiles.c
     # projectile_effect_new); residency stays the runtime's explicit preload list, so this costs disc, not sound RAM.
     glob = reach.sounds(m.find("matg") + m.find("weap"))
-    if name in CAMPAIGN_MAPS or name in MP_MAP_NAMES:   # F-GRUNT-BIRTHDAY: a pinned sound no retail tag reaches (the skull fanfare) is stored in common, or no group holds it and the load pin finds no index row
+    if name in CAMPAIGN_MAPS or name in MP_MAP_NAMES or is_pc:   # F-GRUNT-BIRTHDAY: a pinned sound no retail tag reaches (the skull fanfare) is stored in common, or no group holds it and the load pin finds no index row
         glob = set(glob) | {t for t, es in by_tag.items() if any(e["sound"] in (PICKUP_SOUNDS if name in CAMPAIGN_MAPS else MP_PICKUP_SOUNDS) for e in es)}
 
     # scenario outside the object palettes
@@ -1032,17 +1164,32 @@ def main(argv):
     # R1 (docs/archive/audio/AUDIO_TIERS.md): the rest of what src/level.c pins at a campaign load, which the model left to the margin before (b15 a50:
     # 103 KB of HUD, door and pickup sounds refused): the material responses (1 permutation in the floor, the others yield as the variety), the melee
     # hit sounds, the scripts' sound effects and the pickup / water one-shots; the footsteps keep 1 permutation in the floor
-    response_tags, melee_tags = response_melee_tags(name, root) if name in CAMPAIGN_MAPS else (set(), set())
+    response_tags, melee_tags = response_melee_tags(name, root) if (name in CAMPAIGN_MAPS or is_pc) else (set(), set())
     script_sfx = script_sound_tags(root / name / "campaign" / "events.json") & set(by_tag) if name in CAMPAIGN_MAPS else set()
-    pickups = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in (PICKUP_SOUNDS if name in CAMPAIGN_MAPS else MP_PICKUP_SOUNDS)} if name in CAMPAIGN_MAPS or name in MP_MAP_NAMES else set()
+    pickups = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in (PICKUP_SOUNDS if (name in CAMPAIGN_MAPS or is_pc) else MP_PICKUP_SOUNDS)} if (name in CAMPAIGN_MAPS or name in MP_MAP_NAMES or is_pc) else set()
     full_perms = set()
     mp_caps, mp_shots = {}, set()
+    pc_horn_bytes = 0
     if name in MP_MAP_NAMES and (root / name / "weapons.bin").exists():   # F15.aica: what a match pins (src/level.c) and the plan did not count: the projectile / grenade sounds, at MP_WEAPON_PERMS permutations; the vehicles' one-shots come last (yield)
         import sfx_use
         full, grenade_tags = sfx_use.pinned_sounds(root / name / "weapons.bin", sfx_use.kind_skip_mask(name, root.parent)[0])
         mp_shots = vehicle_shot_tags(sfx_dir / "vehsfx.bin")
         mp_caps = {t: MP_WEAPON_PERMS for t in full | grenade_tags | weapon_sound_tags(root / name / "weapons.json")}
         resident_tags |= full | grenade_tags | mp_shots
+    if is_pc and (root / name / "weapons.bin").exists():   # Halo CE Retail PC MP maps: exact level.c residency accounting (incl. PCW1, Flamethrower light/loops, RWH reload, pickups, horn)
+        import sfx_use
+        from export_map_info import HUD_SOUNDS
+        hud_tags = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in HUD_SOUNDS}
+        pc_extra_full = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] == "sound\\sfx\\weapons\\assault rifle\\flashlight"}
+        pc_extra_2p = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] == "sound\\sfx\\weapons\\flamethrower\\light"}
+        wpn_2p, full_mel, pcw_resp = pc_weapons_pins(root / name / "weapons.bin", sfx_use.kind_skip_mask(name, root.parent)[0])
+        wpn_2p |= pc_extra_2p
+        response_tags |= pcw_resp
+        mp_shots = vehicle_shot_tags(sfx_dir / "vehsfx.bin")
+        full_perms = hud_tags | full_mel | melee_tags | pickups | pc_extra_full
+        mp_caps = {t: MP_WEAPON_PERMS for t in (wpn_2p - full_perms)}
+        resident_tags = (resident_tags - weapon_sound_tags(root / name / "weapons.json")) | full_perms | wpn_2p | mp_shots
+        pc_horn_bytes = sum(play.block_bytes(b) for b in play.blocks if b["name"] in ("vehh0", "vehh1"))
     if name in CAMPAIGN_MAPS and name not in UNSEEN_PINS_OLD_PLAN and (root / name / "weapons.bin").exists():   # F142: what src/level.c and src/vehsound.c pin that weapons.json does not name
         import sfx_use
         full_perms, grenade_tags = sfx_use.pinned_sounds(root / name / "weapons.bin", sfx_use.kind_skip_mask(name, root.parent)[0])
@@ -1064,14 +1211,20 @@ def main(argv):
             sys.exit(f"MP HUD sound row {row} (tag {tag}) is unplayable (stereo or over the AICA counter): the match would play it silent (mp_audio.py encodes it mono)")
         if row in MP_RESPAWN_SOUNDS:
             resident_tags.add(tag)
+            if is_pc:
+                full_perms.add(tag)
     if mp_pins:   # one type's set is resident per match (level.c): the plan counts the heaviest, the others are alternatives
         weight = {k: sum(e["size"] for row in v for e in by_tag.get(mp_pins[row], [])) for k, v in MP_MODE_SOUNDS.items()}
         heaviest = mp_heaviest_set(weight)
         resident_tags.update(mp_pins[row] for row in MP_MODE_SOUNDS[heaviest])
+        if is_pc:
+            full_perms.update(mp_pins[row] for row in MP_MODE_SOUNDS[heaviest])
+            for t in full_perms:
+                mp_caps.pop(t, None)
         print(f"MP announcer sets (KB): {', '.join(f'{k} {v / 1024:.1f}' for k, v in sorted(weight.items()))}; planned resident: {heaviest}")
-    floor_perms = {t: 1 for t in response_tags - full_perms}
-    floor_perms.update({t: 0 for t in mp_shots - set(mp_caps)})   # the vehicles' suspension / crash one-shots load after everything else (vehsound_defer_shots): all of them yield
-    play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if name in CAMPAIGN_MAPS or name in MP_MAP_NAMES else {}   # a match keeps one footstep permutation too
+    floor_perms = {t: 1 for t in response_tags - (full_perms | set(mp_caps))} if is_pc else {t: 1 for t in response_tags - full_perms}
+    floor_perms.update({t: 0 for t in mp_shots - (full_perms | set(mp_caps) | response_tags)} if is_pc else {t: 0 for t in mp_shots - set(mp_caps)})   # the vehicles' suspension / crash one-shots load after everything else (vehsound_defer_shots): all of them yield
+    play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if (name in CAMPAIGN_MAPS or name in MP_MAP_NAMES or is_pc) else {}   # a match keeps one footstep permutation too
     if mp_caps:
         report["mp_weapon_perms"] = MP_WEAPON_PERMS   # F15.aica: planned with the match pins and caps (tests/test_mp_announcer_audio.py reads it)
     report["tier_inputs"] = dict(responses=len(response_tags), melee=len(melee_tags), script_sfx=len(script_sfx), pickups=len(pickups))
@@ -1089,6 +1242,8 @@ def main(argv):
     line = budget - tiers["margin_kb"] * 1024
     calibration = floor_calibration(name)   # R1 gate: KB a boot showed the model short by on this map (tools/audio/sfx_floor_calibration.json)
     line -= calibration
+    if is_pc:
+        line -= pc_horn_bytes
     old = sfxq.read_record(sfx_dir, tiers) or {}
     penalty = old.get("penalty_bytes", 0)
     worst_exact = max((v["floor"] for v in report["runtime"].values()), default=0)
@@ -1101,10 +1256,12 @@ def main(argv):
     def plan_with(extra):   # R1: an S step must fit the floor plus the yielding tiers (S yields); an A step the floor plus the whole yielding blocks (#53: chatter, allies and
         # ambient details before any 16.5 kHz upgrade; the response variety still yields to A); "floor" alone decides whether the map is over at the flat rates
         def measure(v, tier):
+            if is_pc:
+                return v["floor"] if tier == "floor" else v["floor"] + v["blocks"]
             return v["total"] if tier == "S" else v["floor"] if tier == "floor" else v["floor"] + v["blocks"]
         return sfxq.plan_quality(tiers, lambda rates, tier="A": {k: measure(v, tier) for k, v in runtime_report(
                                      groups, areas, play, resident_tags, budget, rates_sizer(tiers, {**rates, **caps}, base_rate), metas, perm_caps, area_tags, floor_perms, play_caps, area_skip).items()},
-                                 line - extra - ESTIMATE_SLACK)
+                                 line - extra - ESTIMATE_SLACK, steps=sfxq.pc_steps(tiers) if is_pc else None)
     plan = plan_with(penalty)
     plan["rates"] = {**plan["rates"], **caps}
     grown = next_penalty(penalty, encoded, plan["rates"], worst_exact, line)

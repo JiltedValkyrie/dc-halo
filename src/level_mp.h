@@ -27,5 +27,7 @@ void hud_game_mp_state(const char *text);
 int hud_game_nav_arrow(const char *name);
 /* hud_game.c F15.names: the HUD's text colour, whole (an ally's name over the head); 0 no globals. */
 uint32_t hud_game_text_argb(void);
+/* Optional Halo CE PC map query (defined in level.c, 0 when not on a PC map). */
+int level_map_is_pc(void);
 
 #endif

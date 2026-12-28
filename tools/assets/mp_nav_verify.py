@@ -97,7 +97,7 @@ def verify(root, name, arena=None, quiet=False):
                 lines.append(f"   FAR    {label:11} at {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}: node {n} {d:.1f} wu away   known exception: {far_reason(coll, p, nodes[n])}")
             continue
         lines.append(f"   {status:6} {label:11} at {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}: node {n} {d:.1f} wu away")   # TRAP / ISLAND: reported (the climb topic)
-    segments, missing = ladder_hits(dcc, Path(root) / name, nodes, out)
+    segments, missing = ladder_hits(dcc, Path(root) / name, nodes, out, is_pc=(not arena and name in nb.PC_MP_MAPS))
     if segments is not None:
         lines.append(f"   ladders: {segments} segments, {missing} without a climb route")
         bad += missing
@@ -109,7 +109,7 @@ def verify(root, name, arena=None, quiet=False):
     return bad, lines
 
 
-def ladder_hits(dcc, map_dir, nodes, out):
+def ladder_hits(dcc, map_dir, nodes, out, is_pc=False):
     """(ladder segments, segments with no climb route), or (None, None) when the map has no .dcm / no ladder. A segment = two consecutive landings of a ladder (nb.ladder_plan: a CLIMBABLE
     surface of the .dcm): each needs a node within 0.6 wu and a path between them over LINK_CLIMB links only (the bake's landing - shaft - landing chain)."""
     dcm = Path(dcc).with_suffix(".dcm")
@@ -118,7 +118,8 @@ def ladder_hits(dcc, map_dir, nodes, out):
     import arena_bake
     scenery = nb.load_scenery(map_dir)
     coll = nb.scenery_coll(dcc, scenery) if scenery else arena_bake.Coll(Path(dcc))
-    plan = nb.ladder_plan(coll, dcm)
+    lad_max = nb.PC_LADDER_HEIGHT_MAX if is_pc else nb.LADDER_HEIGHT_MAX
+    plan = nb.ladder_plan(coll, dcm, max_height=lad_max)
     if not plan:
         return None, None
     climb = [[w for w, kind, _c in row if kind == nb.LINK_CLIMB] for row in out]

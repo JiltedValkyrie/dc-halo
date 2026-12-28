@@ -17,7 +17,11 @@
 #include "dce_mem.h"
 
 #define MP_BOT_VARIANT_TAG 0u    /* the bots' actor variant row of an MP weapons.bin (tools/assets/export_weapons.py MP_BOT_VARIANT_TAG; Lead ruling 2026-11-03 "A1 as data"): tag 0 sorts first = variant index 0 */
+#if defined(WPN_PC_KINDS) && WPN_PC_KINDS >= 2
+#define MP_LEVEL_MAX_STARTS 96  /* Halo PC maps: Danger Canyon has 86 Slayer starts (43 Red + 43 Blue), Ice Fields 66; vanilla stays 64 */
+#else
 #define MP_LEVEL_MAX_STARTS 64  /* Slayer starts kept at load (BG 16, HEH 28, Midship 48 of their 71 / 67 / 48 rows); more are dropped with a note */
+#endif
 
 typedef struct {
     mp_game_t game;

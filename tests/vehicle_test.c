@@ -783,6 +783,24 @@ static void test_pose_and_lod(void) {
     CHECK(vehicle_lod(&lt, 1.0f, 1, 1) == VEHICLE_LOD_NEAR, "an occupied vehicle is never culled and always near");
     CHECK(t->lod_cutoff[0] == 0.0f, "the Warthog's cutoff[0] is 0: it is never culled (render_model)");
     CHECK(vehicle_driver_seat(&defs, v->type) >= 0 && (defs.seats[t->first_seat + vehicle_driver_seat(&defs, v->type)].flags & DCVH_SEAT_DRIVER), "the driver seat is found");
+    /* vehicle_aim_pose must leave fire_clip / fire_frame untouched (Shade Turret recoil overlay) */
+    vehicle_node_pose(&defs, v, &p);
+    CHECK(p.fire_clip == -1 && p.fire_frame == 0.0f, "vehicle_node_pose initializes fire_clip / fire_frame");
+    p.fire_clip = 2; p.fire_frame = 6.5f;
+    (void)vehicle_aim_pose(&defs, v, 0.2f, -0.1f, &p);
+    CHECK(p.fire_clip == 2 && p.fire_frame == 6.5f, "vehicle_aim_pose without aims preserves fire_clip / fire_frame");
+    dcvh_aim_t synth_aims[16];
+    memset(synth_aims, 0, sizeof(synth_aims));
+    for (unsigned i = 0; i < 16; i++) synth_aims[i].clip = -1;
+    if (v->type < 16) {
+        synth_aims[v->type] = (dcvh_aim_t){ .clip = 1, .yaw_neg = 1, .yaw_pos = 1, .pitch_neg = 1, .pitch_pos = 1,
+                                            .yaw_neg_delta = 0.5f, .yaw_pos_delta = 0.5f, .pitch_neg_delta = 0.5f, .pitch_pos_delta = 0.5f };
+        vehicle_defs_t dcopy = defs;
+        dcopy.aims = synth_aims;
+        int aimed = vehicle_aim_pose(&dcopy, v, 0.2f, -0.1f, &p);
+        CHECK(aimed == 1 && p.aim_clip == 1 && p.fire_clip == 2 && p.fire_frame == 6.5f,
+              "vehicle_aim_pose with aiming screen preserves fire_clip (%d) and fire_frame (%.1f)", p.fire_clip, p.fire_frame);
+    }
 }
 
 

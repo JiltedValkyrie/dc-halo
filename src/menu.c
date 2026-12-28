@@ -1050,6 +1050,7 @@ static int mp_custom_leave(menu_t *m) {
 }
 
 int menu_mp_map_shared(int map) {
+    if (map_mp_is_pc(map)) return 0;   /* Xbox/OpenCE crossplay servers do not carry the optional Halo PC exclusive rows */
     const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
     return mm && !strcmp(mm->folder, mm->info.id);
 }

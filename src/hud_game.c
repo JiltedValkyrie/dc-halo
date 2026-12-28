@@ -434,6 +434,103 @@ static int sink_log;                 /* the next measure pass prints its element
 #define H2_GUN_ICONS_TAG 0x00F9FE00u
 #define H2_GUN_ICON_CELLS 12
 #endif
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static int pc_is_motion_panel_draw(const hud_draw_t *d) {
+    if (d->corner != HUD_ANCHOR_BOTTOM_LEFT || d->has_point || d->sequence < 0)
+        return 0;
+    uint32_t usz = 0;
+    const hud_unhi_t *u = (const hud_unhi_t *)tag_blob(NULL, unhi_tag, &usz);
+    if (!u || usz < sizeof(*u))
+        return 0;
+    return (d->bitmap == u->motion.background.bitmap.index && d->sequence == u->motion.background.sequence) ||
+           (d->bitmap == u->motion.foreground.bitmap.index && d->sequence == u->motion.foreground.sequence);
+}
+
+static const pvr_poly_hdr_t *pc_motion_sweeper_header(void) {
+    static pvr_poly_hdr_t header;
+    static int built;
+    if (!built) {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.shading = PVR_SHADE_GOURAUD;
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.blend.src = PVR_BLEND_SRCALPHA;
+        c.blend.dst = PVR_BLEND_ONE;
+        pvr_poly_compile(&header, &c);
+        built = 1;
+    }
+    return &header;
+}
+
+static void pc_motion_sweeper_ring_strip(float cx, float cy, float r0, float r1, uint32_t argb0, uint32_t argb1,
+                                         const float *cs, const float *sn, int segs) {
+    const float z = next_z;
+    next_z += 0.01f;
+    for (int i = 0; i <= segs; i++) {
+        const float px0 = cx + r0 * cs[i], py0 = cy + r0 * sn[i];
+        const float px1 = cx + r1 * cs[i], py1 = cy + r1 * sn[i];
+        pvr_vertex_t *d = pvr_dr_target();
+        d->flags = PVR_CMD_VERTEX;
+        d->x = (shz_lerpf(320.0f, px0, squeeze)) * hud_scale_x + hud_off;
+        d->y = py0 * hud_scale;
+        d->z = z;
+        d->u = 0.0f; d->v = 0.0f;
+        d->argb = argb0; d->oargb = 0;
+        pvr_dr_commit(d);
+        d = pvr_dr_target();
+        d->flags = i == segs ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        d->x = (shz_lerpf(320.0f, px1, squeeze)) * hud_scale_x + hud_off;
+        d->y = py1 * hud_scale;
+        d->z = z;
+        d->u = 0.0f; d->v = 0.0f;
+        d->argb = argb1; d->oargb = 0;
+        pvr_dr_commit(d);
+    }
+}
+
+/* Exact OpenCE motion_sensor.c:786-803 + rasterizer_xbox_motion_sensor.c:453-590 blue radar sweep
+ * ring (hud_sweeper * hud_sweeper_mask tinted RGB(117, 186, 255) = 0x75BAFF, 2.1s cycle, 0 B VRAM). */
+static void pc_motion_sweeper_draw(int cx, int cy, int32_t now) {
+    enum { SWEEP_SEGS = 32 };
+    static float cs[SWEEP_SEGS + 1], sn[SWEEP_SEGS + 1];
+    static int trig_ready;
+    if (!trig_ready) {
+        const float step = 6.2831853f / (float)SWEEP_SEGS;
+        for (int i = 0; i < SWEEP_SEGS; i++) {
+            float a = (float)i * step;
+            cs[i] = shz_cosf(a);
+            sn[i] = shz_sinf(a);
+        }
+        cs[SWEEP_SEGS] = cs[0];
+        sn[SWEEP_SEGS] = sn[0];
+        trig_ready = 1;
+    }
+    const float sweep_time = shz_wrapf((float)now * (1.0f / (float)HUD_TICKS), 0.0f, 2.1f);
+    const float sweep_scale = sweep_time < 2.0375f ? 1.0f / ((sweep_time + 0.0625f) * 1.1f) : 0.4f;
+    const float fcx = (float)cx + 1.0f * hud_size;
+    const float fcy = (float)cy - 0.25f * hud_size;
+    const float r_max = 40.5f * hud_size;
+    const float inv_s = 1.0f / sweep_scale;
+    const float r_in = 0.76f * inv_s * r_max;
+    const float r_pk = 0.92f * inv_s * r_max;
+    const float r_out = 0.98f * inv_s * r_max;
+    if (r_in >= r_max) return;
+    const float r_pk_c = r_pk < r_max ? r_pk : r_max;
+    const float r_out_c = r_out < r_max ? r_out : r_max;
+    const float mask = shz_saturatef((1.0f - r_pk_c / r_max) * (1.0f / 0.39f));
+    const uint32_t alpha_pk = (uint32_t)(0.337f * mask * 255.0f + 0.5f);
+    if (!alpha_pk) return;
+    const uint32_t rgb = 0x0075BAFFu;
+    const uint32_t argb_pk = (alpha_pk << 24) | rgb;
+    const pvr_poly_hdr_t *hdr = pc_motion_sweeper_header();
+    pvr_prim((void *)hdr, sizeof(*hdr));
+    if (r_pk_c > r_in)
+        pc_motion_sweeper_ring_strip(fcx, fcy, r_in, r_pk_c, rgb, argb_pk, cs, sn, SWEEP_SEGS);
+    if (r_out_c > r_pk_c)
+        pc_motion_sweeper_ring_strip(fcx, fcy, r_pk_c, r_out_c, argb_pk, rgb, cs, sn, SWEEP_SEGS);
+}
+#endif
 static void sink_draw(void *user, const hud_draw_t *d) {
     (void)user;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
@@ -473,6 +570,18 @@ static void sink_draw(void *user, const hud_draw_t *d) {
 #endif
     if (shape) {
         uint32_t tint = hud_color_alpha(d->argb);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        extern int level_map_is_pc(void);
+        if (level_map_is_pc() && (d->argb >> 24) == 0u) {
+            /* Additive OpenCE PC shape: convert dim RGB with A=0 (e.g. "Reload" pulse fade)
+             * into normalized translucent alpha so it fades smoothly instead of drawing black. */
+            uint32_t r = (d->argb >> 16) & 0xffu, g = (d->argb >> 8) & 0xffu, b = d->argb & 0xffu;
+            uint32_t m = r > g ? r : g;
+            if (b > m) m = b;
+            if (m == 0u) return;
+            tint = (m << 24) | (((r * 255u) / m) << 16) | (((g * 255u) / m) << 8) | ((b * 255u) / m);
+        }
+#endif
         draw_pips(shape, 0, 0, x, y, d, &tint);
         return;
     }
@@ -488,6 +597,19 @@ static void sink_draw(void *user, const hud_draw_t *d) {
             quad(hdr, sx, sy, u0, v0, u1, v1, 0xe0000000u, 0xe0000000u);
             c |= 0xff000000u;
         }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (pc_is_motion_panel_draw(d)) {
+            /* Exact OpenCE _shader_framebuffer_blend_function_alpha_multiply_add:
+             * D3DBLEND_ONE, D3DBLEND_INVSRCALPHA (rasterizer_xbox.c:2170,2183),
+             * matching h2hud_draw_tracker (src/hud_game.c:1022). */
+            pvr_poly_hdr_t mh = *hdr;
+            mh.mode2 &= ~(uint32_t)(PVR_TA_PM2_SRCBLEND_MASK | PVR_TA_PM2_DSTBLEND_MASK);
+            mh.mode2 |= (uint32_t)PVR_BLEND_ONE << PVR_TA_PM2_SRCBLEND_SHIFT;
+            mh.mode2 |= (uint32_t)PVR_BLEND_INVSRCALPHA << PVR_TA_PM2_DSTBLEND_SHIFT;
+            quad(&mh, x, y, u0, v0, u1, v1, c, c);
+            return;
+        }
+#endif
         quad(hdr, x, y, u0, v0, u1, v1, c, c);
         return;
     }
@@ -1595,7 +1717,7 @@ static int h2guns_ce_gun_picture(uint32_t tag) {
 }
 
 static int h2guns_is_h2_gun(int kind) {
-    return kind >= WPN_CE_TYPES && kind < WPN_TYPES && kind - WPN_CE_TYPES < H2GUNS_GUNS;
+    return kind >= WPN_CE_TYPES && kind < WPN_BASE_TYPES && kind - WPN_CE_TYPES < H2GUNS_GUNS;
 }
 
 /* a Halo 2 gun with widgets of its own on this arena */
@@ -3197,7 +3319,7 @@ static int draw_h2_scope(int kind, int zoom_level, float full_x0, float full_x1,
  * carbine, no night vision. The rocket launcher has none, as the Halo CE one. */
 static void h2_scope_zoomed(const hud_frame_t *f) {
     const int kind = f->weapon_kind;
-    if (f->veh_weapon > 0 || f->zoom_level < 0 || kind < WPN_CE_TYPES || kind >= WPN_TYPES)
+    if (f->veh_weapon > 0 || f->zoom_level < 0 || kind < WPN_CE_TYPES || kind >= WPN_BASE_TYPES)
         return;
     const float half = H2_SCOPE_CENTRE_X + shz_divf(hud_off, hud_scale_x);
     const float reach = shz_divf(half, squeeze);
@@ -3249,9 +3371,9 @@ static void hud_weapon_mp(const hud_frame_t *f, uint32_t wphi, int now, unsigned
     if (!right_own && !(f->hide & HUD_PIECE_CROSSHAIR) && !f->seat_no_crosshair)
         hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
     const int right_h2 = !right_own && f->veh_weapon <= 0 && f->weapon_kind >= WPN_CE_TYPES
-                      && f->weapon_kind < WPN_TYPES;
+                      && f->weapon_kind < WPN_BASE_TYPES;
     const int left_h2 = !left_own && f->off_active && f->off_kind >= WPN_CE_TYPES
-                     && f->off_kind < WPN_TYPES;
+                     && f->off_kind < WPN_BASE_TYPES;
     if (right_own && !left_h2)
         return;
     int saved[HUD_FLASH_REFERENCES];
@@ -3403,7 +3525,18 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
         if (h2hud.on) { cx = h2hud.cx; cy = h2hud.cy; }   /* the Halo 2 tracker's centre (its radius, 41.5 px, is the Halo CE panel's 42) */
         if (!h2hud.on || h2hud.tracker_drawn)
 #endif
-        hud_sensor_draw(&sensor, &in, &sink, blip_tag, cx, cy, now);
+        {
+            int blip_cx = cx;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            if (!h2hud.on)
+                blip_cx = cx + (int)(hud_size + 0.5f);
+#endif
+            hud_sensor_draw(&sensor, &in, &sink, blip_tag, blip_cx, cy, now);
+        }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (!h2hud.on)
+            pc_motion_sweeper_draw(cx, cy, now);
+#endif
     }
     prof_lap(HUD_PROF_SENSOR);
     if (f->nav_count > 0) {   /* hud.c:1512: after the unit interface, before the damage indicators */

@@ -18,7 +18,23 @@ Bot fire (B7, RULED 2026-11-03 Lead): no actor variant row and no copy of a camp
 Disc 3 staging: tools/stage_discs.py (DISC_MP, these folders + the root files every disc takes + MP.BIN)."""
 
 DISC_MP = 3
-MP_MAPS = {"beavercreek": DISC_MP, "sidewinder": DISC_MP, "damnation": DISC_MP, "ratrace": DISC_MP, "prisoner": DISC_MP, "hangemhigh": DISC_MP, "chillout": DISC_MP, "carousel": DISC_MP, "boardingaction": DISC_MP, "bloodgulch": DISC_MP, "wizard": DISC_MP, "putput": DISC_MP, "longest": DISC_MP}   # map name (her ISO maps/<name>.map) -> disc; the folder is the name
+# Optional Halo CE Retail PC-exclusive multiplayer maps (tools/assets/pc_map.py, HALO_PC_DIR):
+# included only when HALO_PC_DIR is configured and has all 6 maps + bitmaps.map + sounds.map.
+MP_PC_MAPS = ("dangercanyon", "deathisland", "gephyrophobia", "icefields", "infinity", "timberland")
+
+
+def pc_maps_installed():
+    from pathlib import Path
+    import sys
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import pc_map
+    return pc_map.pc_maps_installed(required=MP_PC_MAPS)
+
+
+MP_CE_MAPS = {"beavercreek": DISC_MP, "sidewinder": DISC_MP, "damnation": DISC_MP, "ratrace": DISC_MP, "prisoner": DISC_MP, "hangemhigh": DISC_MP, "chillout": DISC_MP, "carousel": DISC_MP, "boardingaction": DISC_MP, "bloodgulch": DISC_MP, "wizard": DISC_MP, "putput": DISC_MP, "longest": DISC_MP}   # map name (her ISO maps/<name>.map) -> disc; the folder is the name
+MP_MAPS = {**MP_CE_MAPS, **({m: DISC_MP for m in MP_PC_MAPS} if pc_maps_installed() else {})}
 BODY_PATHS = ("characters\\cyborg_mp\\cyborg_mp", "characters\\cyborg\\cyborg")   # the MP player unit (matg multiplayer information, CONFIRMED) first, the campaign Chief's second
 MP_H2_RETAIL = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
                 "foundation": "hangemhigh", "colossus": "hangemhigh", "burial_mounds": "bloodgulch", "ascension": "hangemhigh"}   # Halo 2 map -> its CE host folder (decision 2026-11-02, plan section 1; #541: a map with Warthogs or Ghosts goes to bloodgulch, the folder with those vehicle types, the rest to hangemhigh)

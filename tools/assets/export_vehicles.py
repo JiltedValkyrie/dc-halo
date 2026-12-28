@@ -131,7 +131,11 @@ PLAYER_BIPED = "characters\\cyborg\\cyborg"
 # in the BSPs of its mask (level.c vehicles_reconcile), so the Banshee never appeared on the platform. OpenCE keeps every object alive whatever structure BSP is loaded (objects.c
 # objects_disconnect_from_structure_bsp); the smallest adaptation is a per-map margin around each BSP's clusters (campaign_maps VEHICLE_BSP_MARGIN, c40 6.5 wu instead of 0.5): a vehicle parked at the edge of a BSP also exists in its neighbour.
 VEHICLE_BSP_MARGIN = 0.5   # the default; a map module may set a larger VEHICLE_BSP_MARGIN (c40: 6.5)
-REQUIRED_ENTERABLE = {"vehicles\\warthog\\warthog": ("w-driver", "w-passenger", "w-gunner")}
+REQUIRED_ENTERABLE = {
+    "vehicles\\warthog\\warthog": ("w-driver", "w-passenger", "w-gunner"),
+    "vehicles\\warthog\\mp_warthog": ("w-driver", "w-passenger", "w-gunner"),
+    "vehicles\\rwarthog\\rwarthog": ("w-driver", "w-passenger", "w-gunner"),
+}
 # Dreamcast departure (2026-10-21; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"): OpenCE models.c:1059-1064 render_model never leaves the
 # near slot of these models, their detail_cutoff_pixels are all 0 and Halo ships ONE geometry in every slot. The port draws a hand cut far mesh
 # (tools/assets/blender_cut_vehicle.py, <name>_far.obj in import/3d) below this projected diameter, written as lod_cutoff[VEHICLE_NEAR_SLOT]
@@ -258,7 +262,7 @@ def _seat_row(s):
 
 def _placement_row(p):
     return (p["block_index"], p["type"], p["name_index"], p["flags"], p["variant"], p["team"], *fpad(p["pos"], 3), *fpad(p["rot"], 3),
-            p["body_vitality"], p["bsp_mask"], 0)
+            p["body_vitality"], p["bsp_mask"], p.get("mp_spawn_flags", 0))
 
 
 def unpack(blob):
@@ -360,7 +364,7 @@ def _seat_from(r):
 def _placement_from(r):
     p = dict(zip(("block_index", "type", "name_index", "flags", "variant", "team"), r[:6]))
     p["pos"], p["rot"] = tuple(r[6:9]), tuple(r[9:12])
-    p["body_vitality"], p["bsp_mask"] = r[12], r[13]
+    p["body_vitality"], p["bsp_mask"], p["mp_spawn_flags"] = r[12], r[13], r[14]
     return p
 
 
@@ -699,7 +703,8 @@ def collect(m, root):
             raise ValueError(f"vehicle placement {block}: NEVER_CREATED_VEHICLES names an object that is placed from the start (it exists without any script)")
         placements.append({"block_index": block, "type": int(pl["type"]), "name_index": int(pl["name"]), "flags": int(pl["not placed"]) & 0xFFFF,
                            "variant": int(pl["desired permutation"]), "team": int(pl["multiplayer team index"]), "pos": pos,
-                           "rot": tuple(pl["rotation"]), "body_vitality": pl["body vitality"], "bsp_mask": 0xFFFF if never else mask or 0xFFFF})
+                           "rot": tuple(pl["rotation"]), "body_vitality": pl["body vitality"], "bsp_mask": 0xFFFF if never else mask or 0xFFFF,
+                           "mp_spawn_flags": (int(pl["multiplayer spawn flags"]) & 0xFFFF) if getattr(m, "is_pc", False) else 0})
         if never: placements[-1]["never_created"] = True   # not packed: the budget leaves it out of every BSP
         if not 0 <= placements[-1]["type"] < len(types):
             raise ValueError(f"vehicle placement {block}: palette index {placements[-1]['type']} outside the palette")

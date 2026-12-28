@@ -12,12 +12,15 @@
 #include "map.h"
 #include <string.h>
 
-#define MAP_MP_COUNT 34
+#define MAP_MP_COUNT 40
 /* Rows 0-20: always on the disc. Rows 21-29: the Map Pack maps, on the disc only when the
  * builder had the Map Pack (map_mp_installed). Rows 30-33: retail Halo 2 maps again, always on
- * the disc. */
+ * the disc. Rows 34-39: optional Halo CE Retail PC exclusive maps (HALO_PC_DIR), on the disc
+ * only when the builder had them (map_mp_installed). */
 #define MAP_MP_RETAIL_COUNT 21
 #define MAP_MP_PACK_COUNT 9
+#define MAP_MP_PC_FIRST 34
+#define MAP_MP_PC_COUNT 6
 #define MAP_MP_DEFAULT 9  /* BLOOD GULCH (Xbox list index 9): the MAP row's first value, the baked and tested map (Lead 2026-11-03) */
 #define MAP_MP_FIRST MAP_COUNT
 #define MAP_ALL_COUNT (MAP_COUNT + MAP_MP_COUNT)
@@ -46,11 +49,20 @@ static inline int map_mp_has_vehicles(const map_mp_t *m) {
         || !strcmp(id, "turf")
         || !strcmp(id, "coagulation")
         || !strcmp(id, "headlong")
-        || !strcmp(id, "waterworks");
+        || !strcmp(id, "waterworks")
+        || !strcmp(id, "dangercanyon")
+        || !strcmp(id, "deathisland")
+        || !strcmp(id, "gephyrophobia")
+        || !strcmp(id, "icefields")
+        || !strcmp(id, "infinity")
+        || !strcmp(id, "timberland");
 }
 const map_mp_t *map_mp(unsigned map);   /* map: MAP_MP_FIRST + i; NULL for a campaign map or past the list */
-/* Row i (0 .. MAP_MP_COUNT - 1) is on this disc: a retail row (0-20, 30-33) always; a Map Pack row when its netgame file is in its folder (map_mp_scan, once per MULTIPLAYER
+/* Row i (0 .. MAP_MP_COUNT - 1) is on this disc: a retail row (0-20, 30-33) always; a Map Pack or PC row when its netgame file is in its folder (map_mp_scan, once per MULTIPLAYER
  * menu open; never per frame). Read by the menu (no row when not installed), Grand Tour (retail rows only) and the online rule (mp_data.h). */
+static inline int map_mp_is_pc(int i) {
+    return i >= MAP_MP_PC_FIRST && i < MAP_MP_PC_FIRST + MAP_MP_PC_COUNT;
+}
 int map_mp_installed(int i);
 void map_mp_scan(void);
 

@@ -5893,6 +5893,10 @@ static const float pickup_weapon_radius[WPN_TYPES] = {
     [WPN_H2_BEAM_RIFLE] = PICKUP_RADIUS_SNIPER,
     [WPN_H2_ENERGY_SWORD] = PICKUP_RADIUS_SHOTGUN,   /* its own tag is 0.25 */
 #endif
+#if WPN_PC_KINDS == 2
+    [WPN_PC_FLAMETHROWER] = PICKUP_RADIUS_SHOTGUN,
+    [WPN_PC_FUELROD] = PICKUP_RADIUS_ROCKET,
+#endif
 };
 
 /* Halo CE ammunition tags, by weapon kind. The Halo 2 kinds have no measured ammunition radius. */

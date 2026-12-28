@@ -9,6 +9,7 @@ outcome in assets_build/<map>/sfx/sfx_quality.json and convert_audio.py reads it
 Pure functions only (tests/test_sfx_quality.py); no ffmpeg, no map."""
 import hashlib
 import json
+import struct
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -80,11 +81,66 @@ def clip_rate(tiers, sound_class, source_rate, source_samples, channels, class_r
     return min(rate, cap) if cap else rate
 
 
+def ogg_samples(raw):
+    """Exact sample count per channel from the final OggS page's 64-bit granule position (Halo PC Ogg Vorbis).
+    Falls back to len(raw) * 2 when no valid OggS granule is found."""
+    pos = raw.rfind(b"OggS")
+    while pos >= 0:
+        if pos + 14 <= len(raw):
+            granule = struct.unpack_from("<q", raw, pos + 6)[0]
+            if granule > 0:
+                return granule
+        pos = raw.rfind(b"OggS", 0, pos)
+    return max(1, len(raw) * 2)
+
+
 def source_samples(raw, compression, channels):
     """Samples per channel of a source permutation: Xbox IMA ADPCM (compression 1) is 64 samples per 36 byte block per channel, 16 bit PCM (0) 2 bytes."""
     if compression == 1:
         return len(raw) // (36 * channels) * 64
+    if compression == 3:  # Ogg Vorbis (Halo PC retail): exact granule position from final OggS page
+        return ogg_samples(raw)
     return len(raw) // (2 * channels)
+
+
+# Halo CE Retail PC MP maps (tools/assets/pc_map.PC_MP_MAPS): upgrade hero gunfire, explosions, damage and UI
+# cues to S (22050 Hz) / A (16538 Hz) before secondary reload/impact/footstep classes so the heavier PC map
+# weapon, vehicle and ambient roster keeps full hero fidelity with zero AICA budget skips.
+PC_HERO_STEPS = (
+    ("weapon fire", "A"),
+    ("weapon fire", "S"),
+    ("projectile detonation", "A"),
+    ("projectile detonation", "S"),
+    ("first person damage", "A"),
+    ("first person damage", "S"),
+    ("game event", "A"),
+    ("game event", "S"),
+    ("weapon overheat", "A"),
+    ("weapon charge", "A"),
+    ("weapon ready", "A"),
+    ("weapon empty", "A"),
+    ("weapon idle", "A"),
+    ("device door", "A"),
+    ("device door", "S"),
+    ("unit footsteps", "A"),
+    ("weapon reload", "A"),
+    ("projectile impact", "A"),
+    ("particle impacts", "A"),
+    ("slow particle impacts", "A"),
+    ("object impacts", "A"),
+    ("unit footsteps", "S"),
+)
+
+
+def pc_steps(tiers):
+    """Hero-first step order for Halo PC MP maps, preserving the exact step set of tiers['steps']."""
+    valid = {tuple(s) for s in tiers["steps"]}
+    ordered = [list(s) for s in PC_HERO_STEPS if s in valid]
+    seen = {tuple(s) for s in ordered}
+    for s in tiers["steps"]:
+        if tuple(s) not in seen:
+            ordered.append(list(s))
+    return ordered
 
 
 def read_record(sfx_dir, tiers):
@@ -109,7 +165,7 @@ def start_rates(tiers, sfx_dir, mode="record"):
     return dict(record["class_rates"]) if record else step_rates(tiers)
 
 
-def plan_quality(tiers, total_for, line):
+def plan_quality(tiers, total_for, line, steps=None):
     """Greedy upgrade plan. total_for({class name: Hz}[, tier]) -> {area: resident bytes}; line: the most any area may hold (budget - margin).
     A total_for that takes the step's tier (R1, docs/archive/audio/AUDIO_TIERS.md) measures A steps on the floor and S steps on the floor plus the
     yielding tiers: S yields to variety, ambient details and chatter. A by-tier total_for is also asked for tier "floor": whether the map is over at the flat rates
@@ -127,7 +183,7 @@ def plan_quality(tiers, total_for, line):
     if out["over"]:
         out["worst"] = flat
         return out
-    for cls, tier in tiers["steps"]:
+    for cls, tier in (tiers["steps"] if steps is None else steps):
         trial = dict(rates)
         trial[cls] = tiers["rates"][tier]
         now = max(measure(trial, tier).values(), default=0)

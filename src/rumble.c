@@ -478,7 +478,7 @@ void rumble_fire_weapon(unsigned wpn_kind, int secondary) {
                                            [WPN_SNIPER] = RF_SNIPER, [WPN_SHOTGUN] = RF_SHOTGUN, [WPN_ROCKET] = RF_ROCKET, [WPN_NEEDLER] = RF_NEEDLER };
 #if WPN_H2_KINDS
     const unsigned k = weapon_h2_standin(wpn_kind);   /* #572: a Halo 2 kind kicks as its stand-in Halo CE gun (weapon.h); the sword has none */
-    const int h2 = wpn_kind >= WPN_CE_TYPES && wpn_kind < WPN_TYPES && weapon_h2_rumble_loaded();
+    const int h2 = wpn_kind >= WPN_CE_TYPES && wpn_kind < WPN_BASE_TYPES && weapon_h2_rumble_loaded();
     const unsigned row = h2 ? h2_fire_row(wpn_kind, secondary) : WPN_H2_RUMBLE_NONE;
     if (wpn_kind < WPN_TYPES && !(fire_row_said >> wpn_kind & 1u)) { fire_row_said |= 1u << wpn_kind; fire_row_kind = (int8_t)wpn_kind; fire_row_class = k < WPN_CE_TYPES ? cls[k] : -1; }
     if (fire_row_kind == (int8_t)wpn_kind && h2)

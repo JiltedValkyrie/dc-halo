@@ -136,7 +136,7 @@ typedef struct {
     int16_t variant, team;
     float pos[3], rot[3];                               /* rot: yaw, pitch, roll radians */
     float body_vitality;
-    uint16_t bsp_mask, pad;
+    uint16_t bsp_mask, mp_spawn_flags;          /* mp_spawn_flags: Halo PC retail multiplayer spawn flags (0 on Xbox/H2) */
 } dcvh_placement_t;                                     /* 44 */
 typedef struct { float friction_scale, normal_k1_scale, normal_k0_scale, depth_scale, damp_fraction_scale; } dcvh_material_t;   /* 20; <= 0 means none */
 
@@ -454,6 +454,12 @@ typedef struct {
     int16_t aim_clip;
     int16_t aim_frame[4];                               /* frame_index00, 10, 01, 11 (models/model_animations.c:1862-1865) */
     float aim_yaw_fraction, aim_pitch_fraction;
+    int16_t fire_clip;                                  /* optional vehicle recoil/fire overlay clip (e.g. Shade Turret `stand fixed gt fire-1`), -1 none */
+    float fire_frame;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    int16_t raise_clip, hover_clip;                     /* Shade Turret object overlays: `stand fixed raise` (frame), `stand fixed hover` (scale) */
+    float raise_frame, hover_frame, hover_scale;
+#endif
 } vehicle_pose_t;
 void vehicle_node_pose(const vehicle_defs_t *defs, const vehicle_t *v, vehicle_pose_t *out);
 /* 9c AIM: models/model_animations.c:1756-1866 aiming_screen_apply's cell for the type's aiming screen (defs->aims) at yaw / pitch, the aiming vector relative to the vehicle

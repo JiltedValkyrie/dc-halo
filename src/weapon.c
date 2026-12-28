@@ -47,22 +47,39 @@ static const uint8_t spatter_columns[WPN_MATERIALS] = {
 _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material response");
 
 #define TICK (1.0f / 30.0f)
+#if WPN_PC_KINDS
+#define MAX_TRIGGERS 52      /* + PC flamethrower & fuel rod triggers */
+#else
 #define MAX_TRIGGERS 48      /* the 9 player triggers plus the triggers of every other weapon an actor carries, plus the vehicle weapons' (v6) */
+#endif
 #define MAX_GRENADES 4
 #if WPN_H2_FULL && !(defined(DCE_MP_FF) && DCE_MP_FF)
 #define MAX_VARIANTS 8       /* a match: every arena's weapons.bin has 1 actor variant (13 hosts baked); 452 B a row across the five variant arrays */
 #else
 #define MAX_VARIANTS 64      /* the campaign (c40: 40); the match ELF's FIREFIGHT test loads the c40 copy */
 #endif
+#if WPN_PC_KINDS
+#define MAX_ITEMS 72
+#else
 #define MAX_ITEMS 64
+#endif
 #define MAX_CARRIED 2        /* units.c MAXIMUM_WEAPONS_PER_UNIT */
-#if WPN_H2_FULL
+#if WPN_PC_KINDS
+#define MAX_PROJECTILES 36   /* + PC flamethrower flame & fuel rod */
+#elif WPN_H2_FULL
 #define MAX_PROJECTILES 32   /* the multiplayer ELF: the Halo 2 guns that copy a Halo CE gun's projectile add records (#530: bloodgulch 26) */
 #else
 #define MAX_PROJECTILES 24   /* distinct projectile tags per map (the largest, c40: 19 with the vehicle weapons; F-DECAL-SIZES 2026-11-07: 32 -> 24 pays for the response rows) */
 #endif
+#if WPN_PC_KINDS
+#define MAX_RESPONSES 124
+#else
 #define MAX_RESPONSES 116    /* distinct material responses per map (the largest, c40: 110 with the decal responses, F-DECAL-SIZES 2026-11-07) */
-#if WPN_H2_FULL
+#endif
+#if WPN_PC_KINDS
+#define MAX_DAMAGES 64
+#define MAX_BODIES 12
+#elif WPN_H2_FULL
 #define MAX_DAMAGES 52       /* the multiplayer ELF: Containment's own table is the Blood Gulch host's 47 + the Banshee's bolt and fuel rod explosion (F-MMP-BANSHEE) */
 #define MAX_BODIES 12        /* the multiplayer ELF: every MP host has 2 (all 13 checked 2026-12-11), the host test's a30 file 10; 4 x 512 B less pays the 4 damage rows (F-MMP-BANSHEE) */
 #else
@@ -419,7 +436,7 @@ static void scope_forget(void) {
 
 static unsigned scope_guns(void) {
     unsigned guns = 0;
-    for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++)
+    for (unsigned k = WPN_CE_TYPES; k < WPN_BASE_TYPES; k++)
         guns += weapon_h2_scope_layers(k) != 0;
     return guns;
 }
@@ -617,7 +634,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     if (size < hsize) return -1;
     dce_memcpy(&h, data, hsize);
     if (h.vehicle_weapon_count > WPN_MAX_VEHICLE_WEAPONS ||
-        h.weapon_count != WPN_TYPES + h.vehicle_weapon_count || h.mount_count > WPN_MAX_MOUNTS || h.trigger_count > MAX_TRIGGERS ||
+        h.weapon_count != WPN_BASE_TYPES + h.vehicle_weapon_count || h.mount_count > WPN_MAX_MOUNTS || h.trigger_count > MAX_TRIGGERS ||
         h.grenade_count > MAX_GRENADES || h.variant_count > MAX_VARIANTS || h.item_count > MAX_ITEMS ||
         h.projectile_count > MAX_PROJECTILES || h.response_count > MAX_RESPONSES || h.damage_count > MAX_DAMAGES ||
         h.body_count > MAX_BODIES || h.defense_count > MAX_DEFENSES || h.tint_count > MAX_TINTS || h.palette_count > MAX_PALETTE || (h.player_body != WPN_NO_BODY && h.player_body >= h.body_count) ||
@@ -630,7 +647,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
         { h.difficulty_off, 1, sizeof(wpn_difficulty_t) }, { h.aifire_off, h.variant_count, ai_stride },
         { h.damage_off, h.damage_count, damage_stride }, { h.projdmg_off, h.projectile_count, sizeof(wpn_projectile_damage_t) },
         { h.body_off, h.body_count, sizeof(wpn_body_t) },
-        { h.melee_off, 1, sizeof(wpn_melee_t) * WPN_TYPES + sizeof(table.melee_sounds) },
+        { h.melee_off, 1, sizeof(wpn_melee_t) * WPN_BASE_TYPES + sizeof(table.melee_sounds) },
         { h.vfire_off, h.vehicle_weapon_count, ai_stride }, { h.mount_off, h.mount_count, sizeof(wpn_mount_t) },
         { h.sound_off, sound_words, 4 }, { h.defense_off, h.defense_count, sizeof(wpn_defense_t) },
         { h.appear_off, h.variant_count, sizeof(wpn_appear_t) }, { h.tint_off, h.tint_count, sizeof(wpn_tint_t) },
@@ -683,6 +700,12 @@ int weapon_defs_load(const void *data, uint32_t size) {
         expected += rumble_bytes;
     }
 #endif
+    uint32_t pcw_at = expected, pcw_bytes = 0;   /* optional Halo PC exclusive weapons trailer (flamethrower, fuel rod gun) */
+    if (size != expected && size >= expected + 8 && !memcmp((const uint8_t *)data + expected, "PCW1", 4)) {
+        dce_memcpy(&pcw_bytes, (const uint8_t *)data + expected + 4, 4);
+        if (pcw_bytes < 20u || pcw_bytes % 4u || pcw_bytes > size - expected) return -1;
+        expected += pcw_bytes;
+    }
     if (expected != size) return -1;
     const uint8_t *p = data;
     if (spatter) {   /* v11: a spatter row's counts are the exporter's caps and its marker a WPN_MARK_*; a link names a row or none */
@@ -799,7 +822,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
             }
         }
     }
-    for (unsigned k = 0; k < WPN_TYPES; k++) {   /* a melee damage names a damage effect or none, finite numbers */
+    for (unsigned k = 0; k < WPN_BASE_TYPES; k++) {   /* a melee damage names a damage effect or none, finite numbers */
         wpn_melee_t m;
         dce_memcpy(&m, p + h.melee_off + k * sizeof(m), sizeof(m));
         if ((m.damage != WPN_NO_DAMAGE && m.damage >= h.damage_count) || (m.response != WPN_NO_DAMAGE && m.response >= h.damage_count) ||
@@ -813,7 +836,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     for (unsigned i = 0; i < h.mount_count; i++) {   /* v6: a mount names a vehicle weapon, its markers fit, numbers are finite, sorted by vehi tag */
         wpn_mount_t mt;
         dce_memcpy(&mt, p + h.mount_off + i * sizeof(mt), sizeof(mt));
-        if (mt.weapon < WPN_TYPES || mt.weapon >= h.weapon_count || mt.marker_count[0] > WPN_MOUNT_MARKERS || mt.marker_count[1] > WPN_MOUNT_MARKERS ||
+        if (mt.weapon < WPN_BASE_TYPES || mt.weapon >= h.weapon_count || mt.marker_count[0] > WPN_MOUNT_MARKERS || mt.marker_count[1] > WPN_MOUNT_MARKERS ||
             !finite_bits(&mt.yaw_lo, 6 + 2 * WPN_MOUNT_MARKERS * 6) || mt.yaw_lo > mt.yaw_hi || mt.pitch_lo > mt.pitch_hi) return -1;
         if (i) {
             uint32_t prev;
@@ -846,7 +869,11 @@ int weapon_defs_load(const void *data, uint32_t size) {
     (void)rumble_at;
 #endif
 #endif
-    dce_memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * h.weapon_count);
+    dce_memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * WPN_BASE_TYPES);
+    for (unsigned k = WPN_BASE_TYPES; k < WPN_TYPES; k++) table.weapons[k] = empty_def;
+    if (h.vehicle_weapon_count)
+        dce_memcpy(&table.weapons[WPN_TYPES], p + h.weapon_off + sizeof(wpn_def_t) * WPN_BASE_TYPES,
+                   sizeof(wpn_def_t) * h.vehicle_weapon_count);
     dce_memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
     dce_memcpy(table.grenades, p + h.grenade_off, sizeof(wpn_grenade_def_t) * h.grenade_count);
     dce_memcpy(table.variants, p + h.variant_off, sizeof(wpn_variant_t) * h.variant_count);
@@ -865,11 +892,17 @@ int weapon_defs_load(const void *data, uint32_t size) {
     }
     dce_memcpy(table.projectile_damage, p + h.projdmg_off, sizeof(wpn_projectile_damage_t) * h.projectile_count);
     dce_memcpy(table.bodies, p + h.body_off, sizeof(wpn_body_t) * h.body_count);
-    dce_memcpy(table.melee, p + h.melee_off, sizeof(table.melee));
-    dce_memcpy(table.melee_sounds, p + h.melee_off + sizeof(table.melee),
+    dce_memcpy(table.melee, p + h.melee_off, sizeof(wpn_melee_t) * WPN_BASE_TYPES);
+    for (unsigned k = WPN_BASE_TYPES; k < WPN_TYPES; k++) {
+        dce_memset(&table.melee[k], 0, sizeof(wpn_melee_t));
+        table.melee[k].damage_sound = table.melee[k].anim_sound = WPN_NONE;
+        table.melee[k].damage = table.melee[k].response = WPN_NO_DAMAGE;
+    }
+    dce_memcpy(table.melee_sounds, p + h.melee_off + sizeof(wpn_melee_t) * WPN_BASE_TYPES,
         sizeof(table.melee_sounds));
     for (unsigned i = 0; i < h.vehicle_weapon_count; i++) ai_fire_read(&table.vfire[i], p + h.vfire_off + i * ai_stride, ai_stride);
     dce_memcpy(table.mounts, p + h.mount_off, sizeof(wpn_mount_t) * h.mount_count);
+    for (unsigned i = 0; i < h.mount_count; i++) table.mounts[i].weapon += WPN_PC_KINDS;
     dce_memcpy(table.trigger_sounds, p + h.sound_off, 4u * h.trigger_count);
     dce_memcpy(table.super_sounds, p + h.sound_off + 4u * h.trigger_count, 4u * h.projectile_count);
     table.shocks_loaded = shocks;
@@ -926,6 +959,81 @@ int weapon_defs_load(const void *data, uint32_t size) {
     if (!table.tracers)   /* once per load, never per frame: a stale bin must not pass silently (Lead 2026-11-08) */
         printf("WEAPONS: weapons.bin v%u has no tracer cadence (#172): bullet tracers OFF, rebake weapons\n", (unsigned)h.version);
     table.loaded = 1;
+#if WPN_PC_KINDS
+    if (pcw_bytes) {
+        const uint8_t *q = p + pcw_at;
+        uint16_t pc_cnt[8];
+        dce_memcpy(pc_cnt, q + 8, sizeof(pc_cnt));
+        const unsigned nw = pc_cnt[0], nt = pc_cnt[1], np = pc_cnt[2], nr = pc_cnt[3], nd = pc_cnt[4], ni = pc_cnt[5];
+        if (nw <= WPN_PC_KINDS &&
+            table.trigger_count + nt <= MAX_TRIGGERS &&
+            table.projectile_count + np <= MAX_PROJECTILES &&
+            table.response_count + nr <= MAX_RESPONSES &&
+            table.damage_count + nd <= MAX_DAMAGES &&
+            table.item_count + ni <= MAX_ITEMS) {
+            const uint32_t need = 24u + (uint32_t)nw * (sizeof(wpn_def_t) + sizeof(wpn_melee_t)) +
+                (uint32_t)nt * (sizeof(wpn_trigger_def_t) + 4u) +
+                (uint32_t)np * (sizeof(wpn_projectile_def_t) + 4u + sizeof(wpn_projectile_damage_t)) +
+                (uint32_t)nr * sizeof(wpn_response_t) +
+                (uint32_t)nd * sizeof(wpn_damage_def_t) +
+                (uint32_t)ni * sizeof(wpn_item_t);
+            if (need <= pcw_bytes) {
+                const unsigned t0 = table.trigger_count, p0 = table.projectile_count, r0 = table.response_count, d0 = table.damage_count;
+                size_t off = 24u;
+                for (unsigned i = 0; i < nw; i++) {
+                    wpn_def_t wd;
+                    dce_memcpy(&wd, q + off, sizeof(wd)); off += sizeof(wd);
+                    if (wd.tag != WPN_NONE) wd.first_trigger = (uint8_t)(wd.first_trigger + t0);
+                    table.weapons[WPN_BASE_TYPES + i] = wd;
+                }
+                for (unsigned i = 0; i < nw; i++) {
+                    wpn_melee_t wm;
+                    dce_memcpy(&wm, q + off, sizeof(wm)); off += sizeof(wm);
+                    if (wm.damage != WPN_NO_DAMAGE) wm.damage = (uint8_t)(wm.damage + d0);
+                    if (wm.response != WPN_NO_DAMAGE) wm.response = (uint8_t)(wm.response + d0);
+                    table.melee[WPN_BASE_TYPES + i] = wm;
+                }
+                for (unsigned i = 0; i < nt; i++) {
+                    wpn_trigger_def_t wt;
+                    dce_memcpy(&wt, q + off, sizeof(wt)); off += sizeof(wt);
+                    if (wt.projectile_def != WPN_NO_PROJECTILE) wt.projectile_def = (uint16_t)(wt.projectile_def + p0);
+                    table.triggers[t0 + i] = wt;
+                }
+                if (nt) { dce_memcpy(&table.trigger_sounds[t0], q + off, 4u * nt); off += 4u * nt; }
+                for (unsigned i = 0; i < np; i++) {
+                    wpn_projectile_def_t wp;
+                    dce_memcpy(&wp, q + off, sizeof(wp)); off += sizeof(wp);
+                    for (unsigned m = 0; m < WPN_MATERIALS; m++) wp.response_index[m] = (uint8_t)(wp.response_index[m] + r0);
+                    table.projectiles[p0 + i] = wp;
+                }
+                if (np) { dce_memcpy(&table.super_sounds[p0], q + off, 4u * np); off += 4u * np; }
+                for (unsigned i = 0; i < np; i++) {
+                    wpn_projectile_damage_t pd;
+                    dce_memcpy(&pd, q + off, sizeof(pd)); off += sizeof(pd);
+                    for (unsigned s = 0; s < WPN_DAMAGE_SLOTS; s++) if (pd.damage[s] != WPN_NO_DAMAGE) pd.damage[s] = (uint8_t)(pd.damage[s] + d0);
+                    table.projectile_damage[p0 + i] = pd;
+                }
+                if (nr) { dce_memcpy(&table.responses[r0], q + off, sizeof(wpn_response_t) * nr); off += sizeof(wpn_response_t) * nr; }
+                if (nd) { dce_memcpy(&table.damages[d0], q + off, sizeof(wpn_damage_def_t) * nd); off += sizeof(wpn_damage_def_t) * nd; }
+                for (unsigned i = 0; i < ni; i++) {
+                    wpn_item_t it;
+                    dce_memcpy(&it, q + off, sizeof(it)); off += sizeof(it);
+                    int matched = 0;
+                    for (unsigned j = 0; j < table.item_count; j++) {
+                        if (table.items[j].model_tag == it.model_tag) { table.items[j] = it; matched = 1; break; }
+                    }
+                    if (!matched) table.items[table.item_count++] = it;
+                }
+                table.trigger_count += (uint16_t)nt;
+                table.projectile_count += (uint16_t)np;
+                table.response_count += (uint16_t)nr;
+                table.damage_count += (uint16_t)nd;
+            }
+        }
+    }
+#else
+    (void)pcw_at; (void)pcw_bytes;
+#endif
     return 0;
 }
 
@@ -949,6 +1057,9 @@ int weapon_defs_load_file(const char *path) {
                        + WPN_H2_SCOPE_BYTES + sizeof(table.h2_cam)
                        + sizeof(table.h2_rmb)
 #endif
+#endif
+#if WPN_PC_KINDS
+                       + 16384u
 #endif
                        ;
     uint8_t *buffer = malloc(cap);
@@ -983,7 +1094,7 @@ const wpn_def_t *weapon_def(unsigned kind) {
 
 #if WPN_H2_KINDS
 const wpn_h2_t *weapon_h2(unsigned kind) {
-    return table.loaded && kind >= WPN_CE_TYPES && kind < WPN_TYPES ? &table.h2[kind - WPN_CE_TYPES] : NULL;
+    return table.loaded && kind >= WPN_CE_TYPES && kind < WPN_BASE_TYPES ? &table.h2[kind - WPN_CE_TYPES] : NULL;
 }
 #if !DCE_MULTIPLAYER
 static const wpn_def_t *ce_fallback_kind(unsigned kind, unsigned *ce) {
@@ -1010,7 +1121,7 @@ const wpn_h2_vitals_t *weapon_h2_vitals(void) { return table.loaded ? &table.h2_
 
 /* a kind's layer list in the section (checked at load, 4 B aligned), NULL: none */
 static const uint8_t *scope_list(unsigned kind) {
-    if (!table.h2_scope_bytes || kind < WPN_CE_TYPES || kind >= WPN_TYPES)
+    if (!table.h2_scope_bytes || kind < WPN_CE_TYPES || kind >= WPN_BASE_TYPES)
         return NULL;
     const uint32_t lo = table.h2_scope[SCOPE_HEAD / 4 + (kind - WPN_CE_TYPES)];
     if (!lo)
@@ -1053,7 +1164,7 @@ static int cam_extra_loaded(void) {
     return weapon_h2_cam_loaded() && (cam_flags() & WPN_H2_CAM_EXTRA);
 }
 static unsigned cam_holder(unsigned kind, unsigned which) {
-    if (!cam_extra_loaded() || kind < WPN_CE_TYPES || kind >= WPN_TYPES) return WPN_H2_CAM_NONE;
+    if (!cam_extra_loaded() || kind < WPN_CE_TYPES || kind >= WPN_BASE_TYPES) return WPN_H2_CAM_NONE;
     const uint32_t at = cam_extra_at() + CAM_HOLDER_BYTES * (kind - WPN_CE_TYPES) + which;
     return ((const uint8_t *)table.h2_cam)[at];
 }
@@ -1068,7 +1179,7 @@ unsigned weapon_h2_cam_overheat(unsigned kind) {
 /* below, with the grenade blasts */
 static unsigned cam_grenade(unsigned projectile, unsigned slot);
 unsigned weapon_h2_cam_fire(unsigned kind, unsigned trigger, unsigned effect) {
-    if (!weapon_h2_cam_loaded() || kind < WPN_CE_TYPES || kind >= WPN_TYPES || trigger > 1 || effect > 1) return WPN_H2_CAM_NONE;
+    if (!weapon_h2_cam_loaded() || kind < WPN_CE_TYPES || kind >= WPN_BASE_TYPES || trigger > 1 || effect > 1) return WPN_H2_CAM_NONE;
     const uint32_t at = cam_fire_at() + 4u * (kind - WPN_CE_TYPES) + 2u * trigger + effect;
     return ((const uint8_t *)table.h2_cam)[at];
 }
@@ -1101,7 +1212,7 @@ static uint32_t rumble_fire_at(void) {
 }
 unsigned weapon_h2_rumble_fire(unsigned kind, unsigned trigger, unsigned effect) {
     if (!weapon_h2_rumble_loaded()) return WPN_H2_RUMBLE_NONE;
-    if (kind < WPN_CE_TYPES || kind >= WPN_TYPES || trigger > 1 || effect > 1)
+    if (kind < WPN_CE_TYPES || kind >= WPN_BASE_TYPES || trigger > 1 || effect > 1)
         return WPN_H2_RUMBLE_NONE;
     const uint32_t at = rumble_fire_at() + RMB_FIRE_KIND_BYTES * (kind - WPN_CE_TYPES)
                         + RMB_FIRE_TRIGGER_BYTES * trigger + effect;
@@ -1344,7 +1455,7 @@ void weapon_items_ce_ammo(void) {
         wpn_item_t *it = &table.items[i];
         if (it->kind != WPN_ITEM_AMMO || it->weapon_kind < WPN_CE_TYPES)
             continue;
-        if (it->weapon_kind < WPN_TYPES)
+        if (it->weapon_kind < WPN_BASE_TYPES)
             it->weapon_kind = (uint8_t)weapon_h2_standin(it->weapon_kind);
     }
 }

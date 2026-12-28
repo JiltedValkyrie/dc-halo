@@ -792,6 +792,10 @@ LADDER_JOIN_REACH = 4.0   # wu: a landing node is linked to the grid nodes this 
 LADDER_JOIN_LINKS = 4
 LADDER_HEIGHT_MAX = 6.0   # wu: two landings further apart than this are not one segment (the sidewinder ladders are 4.9 wu: one ladder, one climb)
 CLIMB_COST = 2.0          # the route cost of a climb: its height x this (Lead 2026-11-09: a bot prefers the stairs)
+PC_MP_MAPS = ("dangercanyon", "deathisland", "gephyrophobia", "icefields", "infinity", "timberland")
+PC_LADDER_HEIGHT_MAX = 10.0   # Halo PC Infinity bridge ladders span 6.45 wu and 9.13 wu (vanilla Xbox/H2 stay at 6.0 wu)
+PC_LADDER_JOIN_REACH = 6.5    # Halo PC Death Island 5 wu coarse grid: Red base ladder bottom sits 5.81 wu from nearest node
+PC_ISLAND_FUSE_DIST = 2.8     # Halo PC: fuse pocket/ladder/ramp nodes to adjacent base islands (Ice Fields, Timberland, Danger Canyon)
 
 
 def climbable_surfaces(dcm_path):
@@ -860,12 +864,12 @@ def ladder_landings(coll, ladder):
     return found
 
 
-def ladder_plan(coll, dcm_path):
-    """[(ladder, landings)] of a map: only ladders with two landings at most LADDER_HEIGHT_MAX apart count."""
+def ladder_plan(coll, dcm_path, max_height=LADDER_HEIGHT_MAX):
+    """[(ladder, landings)] of a map: only ladders with two landings at most max_height apart count."""
     plan = []
     for ladder in ladder_clusters(climbable_surfaces(dcm_path)):
         landings = ladder_landings(coll, ladder)
-        if any(b[0] - a[0] <= LADDER_HEIGHT_MAX for a, b in zip(landings, landings[1:])):
+        if any(b[0] - a[0] <= max_height for a, b in zip(landings, landings[1:])):
             plan.append((ladder, landings))
     return plan
 
@@ -875,7 +879,7 @@ def ladder_node_count(plan):
     return sum(len(landings) + max(len(landings) - 1, 0) for _ladder, landings in plan)
 
 
-def add_ladders(coll, nodes, out, plan):
+def add_ladders(coll, nodes, out, plan, max_height=LADDER_HEIGHT_MAX, join_reach=LADDER_JOIN_REACH):
     """(nodes, out, added, segments): the ladder nodes and links (see the module doc, LADDERS). Landing nodes are joined to the grid nodes around them with link_kind, both ways."""
     nodes, out = list(nodes), [list(r) for r in out]
     grid = len(nodes)
@@ -890,7 +894,7 @@ def add_ladders(coll, nodes, out, plan):
                 out.append([])
                 added += 1
                 cands = sorted((((nodes[m][0] - spot[0]) ** 2 + (nodes[m][1] - spot[1]) ** 2, m) for m in range(grid)
-                                if (nodes[m][0] - spot[0]) ** 2 + (nodes[m][1] - spot[1]) ** 2 <= LADDER_JOIN_REACH ** 2 and abs(nodes[m][2] - spot[2]) <= 0.8))
+                                if (nodes[m][0] - spot[0]) ** 2 + (nodes[m][1] - spot[1]) ** 2 <= join_reach ** 2 and abs(nodes[m][2] - spot[2]) <= 0.8))
                 into = outof = 0
                 for _d, m in cands:
                     if outof < LADDER_JOIN_LINKS:
@@ -906,7 +910,7 @@ def add_ladders(coll, nodes, out, plan):
             ids.append(near)
         for (z_a, _sa), (z_b, _sb), a, b in zip(landings, landings[1:], ids, ids[1:]):
             height = z_b - z_a
-            if height > LADDER_HEIGHT_MAX or a == b:
+            if height > max_height or a == b:
                 continue
             shaft = len(nodes)
             nodes.append((ladder["cx"], ladder["cy"], (z_a + z_b) / 2))
@@ -1359,6 +1363,114 @@ def map_paths(name, root=None, arena=None):
     return dccs[0], base / "mpgame.bin", base / "mpnav.bin"
 
 
+def pc_both_scc(nodes, out):
+    if not nodes:
+        return set()
+    comp, ncomp = components(out)
+    sizes = [0] * ncomp
+    for c in comp:
+        sizes[c] += 1
+    big = max(range(ncomp), key=lambda c: sizes[c])
+    rep = next(v for v in range(len(nodes)) if comp[v] == big)
+    rev = [[] for _ in out]
+    for v, row in enumerate(out):
+        for w, k, c in row:
+            rev[w].append((v, k, c))
+    return reach(out, rep) & reach(rev, rep)
+
+
+def pc_fuse_islands(coll, nodes, out, walls=None, max_dist=PC_ISLAND_FUSE_DIST):
+    """PC-only post-pass: add bidirectional walk/crouch links between non-main-SCC nodes and
+    main-SCC nodes within max_dist (wall-checked). Fuses Ice Fields Blue base (54 nodes),
+    Timberland ladder landings, and Infinity base islands with zero vanilla map impact."""
+    out = [list(r) for r in out]
+    added = 0
+    while True:
+        both = pc_both_scc(nodes, out)
+        changed = False
+        for i in range(len(nodes)):
+            if i in both:
+                continue
+            for j in both:
+                d = math.dist(nodes[i], nodes[j])
+                if d > max_dist:
+                    continue
+                ki = link_kind(coll, nodes[i], nodes[j])
+                kj = link_kind(coll, nodes[j], nodes[i])
+                if ki not in (LINK_WALK, LINK_WALK_CROUCH) or kj not in (LINK_WALK, LINK_WALK_CROUCH):
+                    continue
+                if walls is not None:
+                    ci = CHEST_CROUCH if ki == LINK_WALK_CROUCH else CHEST
+                    cj = CHEST_CROUCH if kj == LINK_WALK_CROUCH else CHEST
+                    if walls.hits((nodes[i][0], nodes[i][1], nodes[i][2] + ci),
+                                  (nodes[j][0], nodes[j][1], nodes[j][2] + ci)):
+                        continue
+                    if walls.hits((nodes[j][0], nodes[j][1], nodes[j][2] + cj),
+                                  (nodes[i][0], nodes[i][1], nodes[i][2] + cj)):
+                        continue
+                if all(x[0] != j for x in out[i]):
+                    out[i].append((j, ki, d * (CROUCH_COST if ki == LINK_WALK_CROUCH else 1.0)))
+                    added += 1
+                    changed = True
+                if all(x[0] != i for x in out[j]):
+                    out[j].append((i, kj, d * (CROUCH_COST if kj == LINK_WALK_CROUCH else 1.0)))
+                    added += 1
+                    changed = True
+        if not changed:
+            break
+    for row in out:
+        row.sort()
+    return out, added
+
+
+def pc_gate_repair(coll, nodes, out, starts, flags, walls=None):
+    """PC-only post-pass: fuse adjacent islands, bridge large disconnected decks (>= 8 nodes),
+    and serve any remaining FAR start / CTF flag or island CTF flag individually."""
+    out, fused = pc_fuse_islands(coll, nodes, out, walls=walls)
+    added = 0
+    for _pass in range(2):
+        both = pc_both_scc(nodes, out)
+        far = far_gates(nodes, starts, flags)
+        ctf_isl = [tuple(f[0]) for f in flags if f[2] == FLAG_CTF and nearest(nodes, f[0]) not in both and tuple(f[0]) not in far]
+        pass_added = 0
+        for sp in ctf_isl + far:
+            if len(nodes) >= MP_NAV_MAX:
+                break
+            nodes, out, a, _ = pocket_routes(coll, nodes, out, [sp], budget=MP_NAV_MAX - len(nodes))
+            if a:
+                pass_added += a
+                added += a
+                out, f2 = pc_fuse_islands(coll, nodes, out, walls=walls)
+                fused += f2
+        if pass_added == 0:
+            break
+    # Bridge large disconnected upper decks (e.g., Danger Canyon upper platform scc >= 8)
+    both = pc_both_scc(nodes, out)
+    comp, ncomp = components(out)
+    sizes = [0] * ncomp
+    for c in comp:
+        sizes[c] += 1
+    for c in sorted(range(ncomp), key=lambda x: -sizes[x]):
+        if sizes[c] < 8 or len(nodes) >= MP_NAV_MAX:
+            continue
+        cn = [i for i in range(len(comp)) if comp[i] == c]
+        if any(i in both for i in cn):
+            continue
+        best = min(
+            ((math.dist(nodes[i], nodes[j]), i) for i in cn for j in both),
+            default=(1e9, -1),
+        )
+        if best[1] < 0 or best[0] > POCKET_RADIUS:
+            continue
+        nodes, out, a, _ = pocket_routes(coll, nodes, out, [nodes[best[1]]], budget=MP_NAV_MAX - len(nodes))
+        if a:
+            added += a
+            out, f2 = pc_fuse_islands(coll, nodes, out, walls=walls)
+            fused += f2
+            both = pc_both_scc(nodes, out)
+    return nodes, out, added, fused
+
+
 NO_SCENERY = NO_PRUNE = NO_CROUCH = NO_POCKETS = NO_LADDERS = ARENA = False
 
 
@@ -1397,21 +1509,26 @@ def main(argv):
     seeds = seed_points(starts, flags, items)
     teleports = [(flags[a][0], flags[b][0]) for a, b in export_netgame.teleporter_pairs(flags)]
     dcm = Path(argv[0]).with_suffix(".dcm")
-    plan = [] if (NO_LADDERS or not dcm.is_file()) else ladder_plan(coll, dcm)
+    is_pc = nav_name(argv[2]) in PC_MP_MAPS
+    lad_max = PC_LADDER_HEIGHT_MAX if is_pc else LADDER_HEIGHT_MAX
+    lad_join = PC_LADDER_JOIN_REACH if is_pc else LADDER_JOIN_REACH
+    plan = [] if (NO_LADDERS or not dcm.is_file()) else ladder_plan(coll, dcm, max_height=lad_max)
     reserve = ladder_node_count(plan)   # the ladder nodes come first: the grid gives them room under the cap (MP_NAV_MAX is the hard array)
     nodes, out, step = build(coll, seeds, standable, teleports, max_nodes=node_cap(argv[2]) - reserve, offsets=NAV_OFFSETS, ramps=True, body=True, crouch=None if NO_CROUCH else standable_crouched)
-    pruned = cut = pockets = gate_added = ladder_nodes = ladder_segments = 0
+    pruned = cut = pockets = gate_added = ladder_nodes = ladder_segments = pc_added = pc_fused = 0
     lost = []
     if not NO_PRUNE:
         nodes, out, pruned = prune_dead_ends(nodes, out, seeds)
         out, cut = cut_sink_entries(nodes, out, seeds)
     if plan:
-        nodes, out, ladder_nodes, ladder_segments = add_ladders(coll, nodes, out, plan)
+        nodes, out, ladder_nodes, ladder_segments = add_ladders(coll, nodes, out, plan, max_height=lad_max, join_reach=lad_join)
     if not NO_POCKETS:
         served = serve_pockets(coll, nodes, out, starts, flags, items)
         nodes, out, pockets, gate_added, lost = served
     use_walls = dcm.is_file() and dcm.stem not in WALL_SKIP_MAPS
     walls = wall_surfaces(dcm) if use_walls else None
+    if is_pc and not NO_POCKETS:
+        nodes, out, pc_added, pc_fused = pc_gate_repair(coll, nodes, out, starts, flags, walls=walls)
     thin_cut, thin_kept = thin_wall_links(coll, nodes, out, walls)
     trained = None
     if train_path(argv[2]).is_file():
@@ -1427,8 +1544,9 @@ def main(argv):
     print(f"mp_nav_bake: {len(nodes)} nodes at {step} wu, {len(kinds)} links (walk {kinds.count(LINK_WALK)}, drop {kinds.count(LINK_DROP)}, "
           f"teleport {kinds.count(LINK_TELEPORT)}, crouch {kinds.count(LINK_WALK_CROUCH)}, climb {kinds.count(LINK_CLIMB)}) from {len(seeds)} seeds -> {argv[2]} {len(data)} B, {time.time() - t0:.0f} s"
           f"{f', {len(scenery)} placed solids' if scenery else ''}{f', {pruned} dead-end nodes pruned' if pruned else ''}{f', {cut} drop links into item pits cut' if cut else ''}{f', {ladder_segments} ladder segments ({ladder_nodes} nodes)' if ladder_segments else ''}{f', {pockets} pocket waypoints' if pockets else ''}{f', {len(lost)} POCKETS DROPPED over the 7% cap (' + ', '.join(f'{p[0]:.0f},{p[1]:.0f} needs {n or "?"}' for p, n in lost[:6]) + ')' if lost else ''}")
-    if gate_added:
-        print(f"mp_nav_bake: {gate_added} more pocket waypoints for far starts / CTF flags")
+    if gate_added or pc_added or pc_fused:
+        print(f"mp_nav_bake: {gate_added + pc_added} more pocket waypoints for far starts / CTF flags"
+              f"{f', {pc_fused} PC island fusion links' if pc_fused else ''}")
     print(f"mp_nav_bake: thin walls: {thin_cut} links cut, {thin_kept} kept (only way in)")
     print(f"mp_nav_bake: {jumps} step links marked jump")
     if false_walks:

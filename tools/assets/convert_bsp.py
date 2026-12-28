@@ -207,11 +207,13 @@ def sky_dome_opaque(shader):
     the cloud cover in alpha, and drawn blended that let the fog colour clear (rasterizer_xbox.c, render_sky.c) through as a bright patch. True only when the picture's alpha is not solid,
     so skies that already look right keep their kind."""
     stage = sky_stage(shader)
-    if not stage or shader.cls != "schi" or sky_composite(shader):
+    is_pc = bool(getattr(getattr(getattr(shader, "tag", None), "m", None), "is_pc", False))
+    if not stage or sky_composite(shader) or not (shader.cls == "schi" or (is_pc and shader.cls == "scex")):
         return False
     n = shader.tag.node
-    maps = n["maps"]
-    if n["framebuffer blend function"] != "alpha blend" or n["shader transparent chicago flags"] & 1 or any(str(mp["alpha function"]) != "current" for mp in maps):
+    maps = (n["maps 4 stage"] or n["maps 2 stage"]) if shader.cls == "scex" else n["maps"]
+    flags_key = "shader transparent chicago extended flags" if shader.cls == "scex" else "shader transparent chicago flags"
+    if not maps or n["framebuffer blend function"] != "alpha blend" or n[flags_key] & 1 or any(str(mp["alpha function"]) != "current" for mp in maps):
         return False
     first, last = maps[0]["map"], maps[-1]["map"]
     if not first or not hasattr(first.tag, "m") or not hasattr(last.tag, "m"):
@@ -270,21 +272,27 @@ def _slide_speed(mp):
     return tuple(out)
 
 
+def _chicago_maps(shader):
+    n = shader.tag.node
+    if shader.cls == "scex":
+        return list(n["maps 4 stage"] or n["maps 2 stage"])
+    return list(n["maps"])
+
+
 def surf_scroll(shader):
     """(picture tag, mask tag, layer A (du, dv), layer B (du, dv)) of a level surf shader, else None. b30's `waves` is a `shader transparent
-    generic` of four maps: a static soft mask (map 0), the wave picture twice with different slides (maps 1 and 2: 14 s / 200 s and 19 s / 200 s
-    per repeat) and a fine detail. OpenCE multiplies the mask into the sum of both layers (stage 0: mask x A + mask x B). The PVR draws one
-    texture per pass, so level.c draws the picture twice (layer B only above the Performance preset), each with its slide, and the mask is
-    sampled at every vertex into the vertex colour and alpha (the strip is seven vertices across, the mask only varies across it). The detail
-    map (a fine ripple, 18 x, 4 s slide) is not drawn."""
-    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "sotr":
+    generic` (Xbox) or `shader transparent chicago extended` (PC Death Island) of four maps: a static soft mask (map 0), the wave picture
+    twice with different slides (maps 1 and 2) and a fine detail."""
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) not in ("sotr", "scex"):
         return None
     if not (getattr(shader, "path", None) or "").startswith("levels\\"):
         return None
     n = shader.tag.node
-    maps = list(n["maps"])
+    maps = _chicago_maps(shader) if shader.cls == "scex" else list(n["maps"])
     if n["first map type"] != "2d map" or len(maps) < 3:
         return None
+    if shader.cls == "scex" and str(maps[1].get("color function", "")) == "double multiply":
+        return None  # waterfall/stream goes through river_flow instead
     mask, a, b = maps[0], maps[1], maps[2]
     if not mask["map"] or not a["map"] or not b["map"] or a["map"].tag.index != b["map"].tag.index:
         return None
@@ -342,7 +350,7 @@ def flow_base(shader):
     if not flow:
         return None
     (_, su, sv, _, _), _ = flow
-    first = shader.tag.node["maps"][0]
+    first = _chicago_maps(shader)[0]
     return first["map"].tag, su, sv, bool(int(first.get("flags") or 0) & CHICAGO_MAP_ALPHA_REPLICATE)
 
 
@@ -549,11 +557,44 @@ COLOUR_STAGE_PICKS = {
 }
 
 
+# PC-only scex additive shaders whose maps 0..1 are greyscale dust modulators and map 2 carries the coloured mask/shield.
+PC_COLOUR_STAGE_PICKS = {
+    "scenery\\teleporter_shield\\shaders\\teleporter_shield": 2,
+    "scenery\\teleporter_base\\shaders\\teleporter_cone": 2,
+    "scenery\\c_field_generator\\shaders\\generator shield": 2,
+    "powerups\\over shield\\shaders\\over shield": 2,
+    "characters\\jackal\\shaders\\jackal shield": 2,
+}
+
+# PC-only schi additive shaders whose map 0 is monochrome noise and a later map carries the tendril mask.
+PC_SCHI_COLOUR_STAGE_PICKS = {
+    "vehicles\\c gun turret\\shaders\\beam tendril": 1,
+}
+
+
 def colour_stage_index(shader):
     """The map index of an approved colour-stage pick (COLOUR_STAGE_PICKS), else None (also when the tag no longer has that map or is not an additive 2d chicago / generic)."""
-    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) not in ("schi", "sotr"):
+    if not shader or not getattr(shader, "tag", None):
         return None
-    index = COLOUR_STAGE_PICKS.get((getattr(shader, "path", None) or "").lower())
+    cls = getattr(shader, "cls", None)
+    path = (getattr(shader, "path", None) or "").lower()
+    if cls == "scex" and getattr(getattr(shader.tag, "m", None), "is_pc", False):
+        index = PC_COLOUR_STAGE_PICKS.get(path)
+        n = shader.tag.node
+        maps = (n["maps 4 stage"] or n["maps 2 stage"]) if index is not None else ()
+        if index is None or n["first map type"] != "2d map" or str(n["framebuffer blend function"]) != "add" or index >= len(maps) or not maps[index]["map"]:
+            return None
+        return index
+    if cls == "schi" and getattr(getattr(shader.tag, "m", None), "is_pc", False) and path in PC_SCHI_COLOUR_STAGE_PICKS:
+        index = PC_SCHI_COLOUR_STAGE_PICKS[path]
+        n = shader.tag.node
+        maps = n["maps"]
+        if n["first map type"] != "2d map" or str(n["framebuffer blend function"]) != "add" or index >= len(maps) or not maps[index]["map"]:
+            return None
+        return index
+    if cls not in ("schi", "sotr"):
+        return None
+    index = COLOUR_STAGE_PICKS.get(path)
     n = shader.tag.node
     maps = n["maps"] if index is not None else ()
     if index is None or n["first map type"] != "2d map" or str(n["framebuffer blend function"]) != "add" or index >= len(maps) or not maps[index]["map"]:
@@ -819,7 +860,7 @@ def river_flow(shader):
     pass, so the base stays the shape and the picture is a detail layer (2ab over the frame, neutral at 127 as the picture's grey is) that level.c scrolls
     (FLOW_ROW), out to FLOW_REACH whatever DETAIL DISTANCE says. Dreamcast departures: the shade of the picture rather than its colour product, one slide for
     the layer (a waterfall's second map is not drawn), the picture's alpha not applied."""
-    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "schi":
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) not in ("schi", "scex"):
         return None
     if not (getattr(shader, "path", None) or "").startswith("levels\\"):
         return None
@@ -828,9 +869,11 @@ def river_flow(shader):
     # keeps its own first map and blend.
     if shader.tag.node["framebuffer blend function"] != "alpha blend":
         return None
-    maps = list(shader.tag.node["maps"])
+    maps = _chicago_maps(shader)
     if len(maps) < 2 or not maps[0]["map"] or not maps[1]["map"] or maps[0]["map"].tag.index == maps[1]["map"].tag.index:
         return None
+    if shader.cls == "scex" and str(maps[1].get("color function", "")) != "double multiply":
+        return None  # e.g. PC Death Island waves -> surf_scroll
     if shader.tag.node["first map type"] != "2d map" or _slide_speed(maps[0]) != (0.0, 0.0):
         return None
     speed = _slide_speed(maps[1])
@@ -1018,9 +1061,15 @@ def world_env(shader, kind, index=0):
     empty = (WORLD_ENV_NONE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
     if shader and getattr(shader, "tag", None) and getattr(shader, "cls", None) == "swat":
         return water_env(shader)   # its own row: no cube pass (flags bit 0 clear), level.c reads the tints for the water colour
-    if river_flow(shader):   # the picture's slide, as a surf row (level.c surf_slide: perp = layer A's u / v speed); one layer, no cube pass
-        du, dv = _slide_speed(shader.tag.node["maps"][1])
-        return (WORLD_ENV_NONE, du, dv, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SURF_ROW | FLOW_ROW)
+    if river_flow(shader):   # the picture's slide, as a surf row (level.c surf_slide: perp = layer A's u / v speed; optional 2nd layer in perp[2], para[0])
+        maps = _chicago_maps(shader)
+        du, dv = _slide_speed(maps[1])
+        du2, dv2 = 0.0, 0.0
+        if len(maps) >= 3 and maps[2]["map"] and maps[2]["map"].tag.index == maps[1]["map"].tag.index:
+            s2 = _slide_speed(maps[2])
+            if s2 is not None and s2 != (0.0, 0.0):
+                du2, dv2 = s2
+        return (WORLD_ENV_NONE, du, dv, du2, dv2, 0.0, 0.0, 0.0, 0.0, SURF_ROW | FLOW_ROW)
     surf = surf_scroll(shader)
     if surf:   # the speeds of the two layers; no cube pass (flags bit 0 clear)
         return (WORLD_ENV_NONE, surf[2][0], surf[2][1], surf[3][0], surf[3][1], 0.0, 0.0, 0.0, 0.0, SURF_ROW)
@@ -1703,20 +1752,36 @@ def lit_material_inputs(n, tri, lm_imgs):
         for mat in lm["materials"]:
             cnt = mat["rendered vertices count"]
             raw = mat["compressed vertices"].bytes()
-            if not cnt or len(raw) < cnt * 40:
+            raw_u = mat["uncompressed vertices"].bytes() if not raw else b""
+            if raw:
+                if not cnt or len(raw) < cnt * 40:
+                    continue
+                rv = np.frombuffer(raw, dtype=np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("uv", "<f4", 2)]), count=cnt)
+                lv = np.frombuffer(raw, dtype=np.dtype([("n", "<u4"), ("u", "<i2"), ("v", "<i2")]), count=cnt, offset=cnt * 32)
+                arr = np.ones((cnt, 10), np.float32)
+                arr[:, 0:3] = rv["p"]
+                arr[:, 3:5] = rv["uv"]
+                arr[:, 5] = lv["u"] / 32767.0
+                arr[:, 6] = lv["v"] / 32767.0
+                nrm = unpack_normal(rv["n"]).astype(np.float32)
+            elif raw_u:
+                if not cnt or len(raw_u) < cnt * 76:
+                    continue
+                rv = np.frombuffer(raw_u, dtype=np.dtype([("p", "<f4", 3), ("n", "<f4", 3), ("b", "<f4", 3), ("t", "<f4", 3), ("uv", "<f4", 2)]), count=cnt)
+                lv = np.frombuffer(raw_u, dtype=np.dtype([("n", "<f4", 3), ("u", "<f4"), ("v", "<f4")]), count=cnt, offset=cnt * 56)
+                arr = np.ones((cnt, 10), np.float32)
+                arr[:, 0:3] = rv["p"]
+                arr[:, 3:5] = rv["uv"]
+                arr[:, 5] = lv["u"]
+                arr[:, 6] = lv["v"]
+                nrm = rv["n"].astype(np.float32)
+            else:
                 continue
-            rv = np.frombuffer(raw, dtype=np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("uv", "<f4", 2)]), count=cnt)
-            lv = np.frombuffer(raw, dtype=np.dtype([("n", "<u4"), ("u", "<i2"), ("v", "<i2")]), count=cnt, offset=cnt * 32)
-            arr = np.ones((cnt, 10), np.float32)
-            arr[:, 0:3] = rv["p"]
-            arr[:, 3:5] = rv["uv"]
-            arr[:, 5] = lv["u"] / 32767.0
-            arr[:, 6] = lv["v"] / 32767.0
             first, count = mat["surfaces"], mat["surface count"]
             mt = tri[first:first + count].astype(np.int64)
             mt = mt[(mt < cnt).all(1)]
             if len(mt):
-                out.append((len(out), lm_i, arr, mt, unpack_normal(rv["n"]).astype(np.float32)))
+                out.append((len(out), lm_i, arr, mt, nrm))
     return out
 
 
@@ -2016,25 +2081,53 @@ def convert(m, entry, tag_by_id, with_obj=False):
             cnt = mat["rendered vertices count"]
             data = mat["compressed vertices"]
             raw = data.bytes()
-            has_lm = len(raw) >= cnt * 40
-            if cnt and len(raw) < cnt * 32:
-                raise ValueError("vertex data too small")
-            if cnt:
-                rv = np.frombuffer(raw, dtype=np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("uv", "<f4", 2)]), count=cnt)
-                arr = np.ones((cnt, 10), np.float32)
-                arr[:, 0:3] = rv["p"]
-                arr[:, 3:5] = rv["uv"]
-                nrm = unpack_normal(rv["n"]).astype(np.float32)
-                if has_lm:
-                    lv = np.frombuffer(raw, dtype=np.dtype([("n", "<u4"), ("u", "<i2"), ("v", "<i2")]), count=cnt, offset=cnt * 32)
-                    arr[:, 5] = lv["u"] / 32767.0
-                    arr[:, 6] = lv["v"] / 32767.0
-                    if lm_i < len(lm_imgs) and lm_imgs[lm_i] is not None:
-                        arr[:, 7:10] = np.clip(sample(lm_imgs[lm_i], arr[:, 5], arr[:, 6]) * LM_GAIN, 0, 1)
-                k = stage_constant(mat["shader"]) if not bsp_short.startswith("a10") else None
-                if k:
-                    arr[:, 7:10] *= np.array(k, np.float32)   # #110 the stage's constant colour (stage_constant)
+            raw_u = mat["uncompressed vertices"].bytes() if not raw else b""
+            if raw:
+                has_lm = len(raw) >= cnt * 40
+                if cnt and len(raw) < cnt * 32:
+                    raise ValueError("vertex data too small")
+                if cnt:
+                    rv = np.frombuffer(raw, dtype=np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("uv", "<f4", 2)]), count=cnt)
+                    arr = np.ones((cnt, 10), np.float32)
+                    arr[:, 0:3] = rv["p"]
+                    arr[:, 3:5] = rv["uv"]
+                    nrm = unpack_normal(rv["n"]).astype(np.float32)
+                    if has_lm:
+                        lv = np.frombuffer(raw, dtype=np.dtype([("n", "<u4"), ("u", "<i2"), ("v", "<i2")]), count=cnt, offset=cnt * 32)
+                        arr[:, 5] = lv["u"] / 32767.0
+                        arr[:, 6] = lv["v"] / 32767.0
+                        if lm_i < len(lm_imgs) and lm_imgs[lm_i] is not None:
+                            arr[:, 7:10] = np.clip(sample(lm_imgs[lm_i], arr[:, 5], arr[:, 6]) * LM_GAIN, 0, 1)
+                    k = stage_constant(mat["shader"]) if not bsp_short.startswith("a10") else None
+                    if k:
+                        arr[:, 7:10] *= np.array(k, np.float32)   # #110 the stage's constant colour (stage_constant)
+                else:
+                    arr = np.zeros((0, 10), np.float32)
+                    nrm = np.zeros((0, 3), np.float32)
+            elif raw_u:
+                has_lm = len(raw_u) >= cnt * 76
+                if cnt and len(raw_u) < cnt * 56:
+                    raise ValueError("uncompressed vertex data too small")
+                if cnt:
+                    rv = np.frombuffer(raw_u, dtype=np.dtype([("p", "<f4", 3), ("n", "<f4", 3), ("b", "<f4", 3), ("t", "<f4", 3), ("uv", "<f4", 2)]), count=cnt)
+                    arr = np.ones((cnt, 10), np.float32)
+                    arr[:, 0:3] = rv["p"]
+                    arr[:, 3:5] = rv["uv"]
+                    nrm = rv["n"].astype(np.float32)
+                    if has_lm:
+                        lv = np.frombuffer(raw_u, dtype=np.dtype([("n", "<f4", 3), ("u", "<f4"), ("v", "<f4")]), count=cnt, offset=cnt * 56)
+                        arr[:, 5] = lv["u"]
+                        arr[:, 6] = lv["v"]
+                        if lm_i < len(lm_imgs) and lm_imgs[lm_i] is not None:
+                            arr[:, 7:10] = np.clip(sample(lm_imgs[lm_i], arr[:, 5], arr[:, 6]) * LM_GAIN, 0, 1)
+                    k = stage_constant(mat["shader"]) if not bsp_short.startswith("a10") else None
+                    if k:
+                        arr[:, 7:10] *= np.array(k, np.float32)
+                else:
+                    arr = np.zeros((0, 10), np.float32)
+                    nrm = np.zeros((0, 3), np.float32)
             else:
+                has_lm = False
                 arr = np.zeros((0, 10), np.float32)
                 nrm = np.zeros((0, 3), np.float32)
             first, count = mat["surfaces"], mat["surface count"]

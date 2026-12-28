@@ -19,9 +19,14 @@
 #include <string.h>
 #include "mp_engine.h"
 #include "mp_netgame.h"
+#include "weapon.h"
 #include "dce_mem.h"
 
+#if defined(WPN_PC_KINDS) && WPN_PC_KINDS >= 2
+#define MP_ITEMS_MAX 112  /* Halo PC maps: Ice Fields has 104 Slayer (105 King/Oddball) rows, Infinity 77; vanilla stays 72 */
+#else
 #define MP_ITEMS_MAX 72   /* Zanzibar has 65 Slayer rows (the active camouflage is the 65th), the CE maps at most 50; MP_BOT_ITEM_BITS (mp_bot.h) must cover it */
+#endif
 
 typedef struct {
     uint16_t item;        /* the netgame equipment row (mp_netgame_t.item) */

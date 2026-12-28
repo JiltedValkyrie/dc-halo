@@ -340,6 +340,17 @@ void fx_blood_decal(fx_t *fx, const float pos[3], const float normal[3], float r
         d->rgb[k] = (uint8_t)(shz_clampf(rgb[k], 0.0f, 1.0f) * 255.0f + 0.5f);
 }
 
+void fx_flame_decal_rot(fx_t *fx, const float pos[3], const float normal[3], float radius, float rot) {
+    fx_decal_rot(fx, pos, normal, radius, rot);
+    unsigned cap = fx->decal_cap ? fx->decal_cap : 1;
+    if (cap > FX_DECAL_MAX)
+        cap = FX_DECAL_MAX;
+    fx_decal_t *d = &fx->d[(fx->decal_next + cap - 1) % cap];
+    d->blood = 2;
+    d->life = 100.0f;
+    d->decay = 20.0f;
+}
+
 void fx_impact(fx_t *fx, const float pos[3], const float normal[3]) {
     fx_impact_ex(fx, pos, normal, 1);
 }

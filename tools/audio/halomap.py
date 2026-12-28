@@ -6,6 +6,7 @@ import zlib
 
 HEADER = 0x800
 BASE_ADDR = 0x803A6000
+PC_BASE_ADDR = 0x40440000
 
 
 def version_chain(rng, version):
@@ -21,27 +22,56 @@ def version_chain(rng, version):
 
 
 class HaloMap:
-    def __init__(self, raw):
+    def __init__(self, raw, sounds_map_path=None):
         if raw[:4] != b"daeh":
             raise ValueError("not a Halo cache file")
         self.version, self.file_length, _, self.tag_offset, self.tag_size = struct.unpack_from("<5I", raw, 4)
-        if self.version != 5:
+        if self.version not in (5, 7):
             raise ValueError(f"unsupported cache version {self.version}")
+        self.is_pc = (self.version == 7)
+        self.sounds_map_path = sounds_map_path
+        self._sounds_data = None
         self.name = raw[0x20:0x40].split(b"\0")[0].decode("latin-1")
-        self.data = raw[:HEADER] + zlib.decompressobj().decompress(raw[HEADER:])
-        if len(self.data) != self.file_length:
-            raise ValueError("decompressed size mismatch")
+        if self.is_pc:
+            self.data = raw
+            self.base_addr = PC_BASE_ADDR
+        else:
+            self.data = raw[:HEADER] + zlib.decompressobj().decompress(raw[HEADER:])
+            if len(self.data) != self.file_length:
+                raise ValueError("decompressed size mismatch")
+            self.base_addr = BASE_ADDR
         ix = self.tag_offset
-        self.tag_count = struct.unpack_from("<I", self.data, ix + 0x0C)[0]
+        if self.is_pc:
+            tag_arr_ptr, _base_id, _map_id, tag_count = struct.unpack_from("<4I", self.data, ix)
+            self.tag_count = tag_count
+            t_off = self.a2o(tag_arr_ptr)
+        else:
+            self.tag_count = struct.unpack_from("<I", self.data, ix + 0x0C)[0]
+            t_off = ix + 0x24
         self.tags = []
         for i in range(self.tag_count):
-            o = ix + 0x24 + i * 32
+            o = t_off + i * 32
             group = self.data[o:o + 4][::-1].decode("latin-1")
             name_addr, addr = struct.unpack_from("<II", self.data, o + 0x10)
             self.tags.append((i, group, self.cstr(name_addr), addr))
 
+    @classmethod
+    def from_pc(cls, map_path):
+        from pathlib import Path
+        p = Path(map_path)
+        return cls(p.read_bytes(), sounds_map_path=p.parent / "sounds.map")
+
+    def sound_raw(self, perm):
+        foff, size, flags = perm["file_offset"], perm["size"], perm["flags"]
+        if self.is_pc and (flags & 1):
+            if self._sounds_data is None:
+                from pathlib import Path
+                self._sounds_data = Path(self.sounds_map_path).read_bytes()
+            return self._sounds_data[foff:foff + size]
+        return self.data[foff:foff + size]
+
     def a2o(self, addr):
-        return self.tag_offset + (addr - BASE_ADDR)
+        return self.tag_offset + (addr - self.base_addr)
 
     def cstr(self, addr):
         o = self.a2o(addr)

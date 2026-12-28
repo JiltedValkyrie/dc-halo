@@ -103,7 +103,7 @@ SFX_REENCODE_STEPS = (
 
 # sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop (and scripted loop) is copied into sfx_play.bin by sfx_areas.py
 # (play block "wpncharge"); nothing on the Dreamcast opens it.
-SFX_PC_ONLY = {"weapon_charge.bin", "script_loop.bin", "boom_skull.bin"}   # #363: script_loop.bin, the scripted sfx loop (play block "scrloop"), the same way; #473: boom_skull.bin (play block "boomskull")
+SFX_PC_ONLY = {"weapon_charge.bin", "weapon_flame.bin", "weapon_pilot.bin", "script_loop.bin", "boom_skull.bin"}   # #363: script_loop.bin, the scripted sfx loop (play block "scrloop"), the same way; #473: boom_skull.bin (play block "boomskull"); PC flamethrower wpnflame/wpnpilot
 
 
 def disc_sfx_files(sfx_dir):
@@ -142,7 +142,8 @@ def has_vehicles(name):
 
 # F15.v (b3 item 13): the multiplayer maps that place vehicles (docs/archive/multiplayer/MP_MAP_INVENTORY.md, ISO 2026-11-03: 2 warthog, 4 ghost_mp, 2 scorpion_mp each).
 # Every placement is baked (vehicles.bin, the campaign tools unchanged); the match places its variant set's (src/mp_vehicles.h, Slayer: the 2 Warthogs).
-MP_VEHICLE_MAPS = ("bloodgulch", "sidewinder")
+# All 6 Halo CE PC retail exclusive maps also place vehicles (including rwarthog, banshee_mp, scorpion_mp, ghost_mp, c gun turret_mp).
+MP_VEHICLE_MAPS = ("bloodgulch", "sidewinder") + mp_maps.MP_PC_MAPS
 
 
 ALPHA = [m for m in MAPS if m not in CAMPAIGN]

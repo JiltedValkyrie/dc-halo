@@ -62,7 +62,7 @@ SRCS    = $(wildcard src/*.c)
 # pass 2 (Lead 11-03): no cost pips, no VIDEO time key on the menu: video_costs.c is not linked; its source stays for the host tests (video_costs_test.c, menu_layout_test.c)
 SRCS   := $(filter-out src/video_costs.c,$(SRCS))
 # F-OCEAN-GALLERY: src/ocean_water.c is built only into the MP ELF of an image named ...-OCEAN-PARITYTEST.cdi (mk/mp.mk OCEAN_GALLERY); no other ELF links it
-SRCS   := $(filter-out src/ocean_water.c,$(SRCS))
+SRCS   := $(filter-out src/ocean_water.c src/pc_water.c src/pc_flame.c src/pc_fuelrod.c,$(SRCS))
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
 # SH4DER-PVR ($(SH4DER_PVR), docs/archive/graphics/SH4DER_CORE.md): the whole effect library, SH4DOW-DC (the soft limb self-shadow, src/sh4dow_dc.c, include/sh4dow_dc.h) is part of it
 # since 2026-11-26; the game is a client: its headers on the include path, the .c files it uses built with the game's flags
@@ -440,6 +440,8 @@ release-switch-gate:
 	"$(PYTHON)" tools/release_gate.py switches --cdi "$(CDI_OUT)" $(foreach v,$(RELEASE_SWITCHES),--set "$(v)=$($(v))")
 
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
+DISC_NAME   ?= HALO DCE
+DISC_SERIAL ?= HALODCE001
 disc: release-switch-gate h2-map $(TARGET) cutscene-profile-bake
 	@test ! -e "$(CDI_OUT)" || { echo "disc: $(CDI_OUT) exists; give another CDI_OUT (an image is never overwritten)"; exit 1; }
 	"$(PYTHON)" tools/release_gate.py disc "$(DISC_ASSETS)" --cdi "$(CDI_OUT)" --crossplay "$(if $(filter 1,$(MP_CHUPATHINGY)),1,0)" --directory "$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),1,0)"   # a direct make of a staged single image: the name and the crossplay switches say what the stage holds (Parity 4.1a)
@@ -457,7 +459,7 @@ ifeq ($(MP_CHUPATHINGY),1)
 endif
 	$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),"$(PYTHON)" tools/net/stage_directory_config.py --disc "$(DISC_ASSETS)" build/directory --config "$(DIRECTORY_CONFIG_FILE)" >> build/exec_files.txt)   # #339: the public DCE directory config (DIRDCE.CFG) for ONLINE SETUP and the server list; warns when unset, never fails
 	# -s: a fixed serial. Without it mkdcdisc makes IND-<hash of the binary>, and Flycast's per-game VMU (keyed on the serial) is a new, empty card every build
-	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "HALO DCE" -s "HALODCE001" --allow-overwrite $$(tr -d '\r' < build/exec_files.txt)
+	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "$(DISC_NAME)" -s "$(DISC_SERIAL)" --allow-overwrite $$(tr -d '\r' < build/exec_files.txt)
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
 
 # The gallery-only test image (docs/BUILD.md): `make gallery CDI_OUT=out/gallery.cdi`. Boots straight into DREAMCAST MAGIC; the disc holds only the files the viewer

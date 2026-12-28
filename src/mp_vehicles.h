@@ -45,12 +45,18 @@ static inline int mp_vehicle_placement_allowed(int set, int type) {
 
 /* The set rule for one match. DEPARTURE: on a hosted Halo 2 arena the Default set also places
  * the gun turret, as Halo 2's own Default set does. A Halo CE map keeps OpenCE's Default set
- * (game_engine.c:7837-7838), which has no turret. */
+ * (game_engine.c:7837-7838), which has no turret. On a Halo PC exclusive map (rows 34-39),
+ * the Default set also places rwarthog, banshee_mp, and c gun turret_mp as Halo PC retail does. */
 static inline int mp_vehicle_arena_allowed(int set, int type, int h2_arena) {
     const int arena_turret = h2_arena && set == MP_VEH_SET_DEFAULT;
     if (arena_turret && type == MP_VEH_GUN_TURRET)
         return 1;
     return mp_vehicle_placement_allowed(set, type);
+}
+static inline int mp_vehicle_pc_allowed(int set, int type, int h2_arena, int pc_map) {
+    if (pc_map && set == MP_VEH_SET_DEFAULT)
+        return type == MP_VEH_NONE || type < MP_VEH_TYPES;
+    return mp_vehicle_arena_allowed(set, type, h2_arena);
 }
 
 /* #185: a Halo 2 hosted spawn's game type (placement flags bits 8..11, export_vehicles_h2.py; 0 on every CE map: no test) against the match's, by OpenCE's

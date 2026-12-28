@@ -213,7 +213,8 @@ ARMS = "characters\\cyborg\\fp\\fp"   # the first-person hands, over every weapo
 # every player weapon kind (export_weapons.py ORDER); a map without one has no such weap tag, so the `t.path in WEAPONS` filter skips it
 WEAPONS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol",
            "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun",
-           "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")
+           "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler",
+           "weapons\\flamethrower\\flamethrower", "weapons\\plasma_cannon\\plasma_cannon")
 BIPEDS = ("characters\\grunt\\grunt", "characters\\elite\\elite", "characters\\marine\\marine")   # spawned by encounters, not placed
 PLAYER_BIPEDS = ("characters\\cyborg\\cyborg",)   # the player's body: its graph is baked for the death clips even when another biped owns its model
 

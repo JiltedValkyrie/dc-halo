@@ -6,9 +6,11 @@
 #include <stdint.h>
 /* Every row of map.c mp_maps (map_mp.h MAP_MP_COUNT): a room of Dreamcasts plays any of them;
  * crossplay keeps its own map rule (menu.c menu_mp_map_shared). */
-#define MP_DATA_NET_MAPS 34
+#define MP_DATA_NET_MAPS 40
 #define MP_DATA_PACK_FIRST 21   /* map.c rows 21-29, the Map Pack maps (#589; map_mp.h MAP_MP_RETAIL_COUNT, map.c asserts it): online too, but only on a disc that has the map */
 #define MP_DATA_PACK_COUNT 9
+#define MP_DATA_PC_FIRST 34     /* map.c rows 34-39, optional Halo PC exclusive maps (HALO_PC_DIR): online between PC-enabled discs; vanilla discs return 0 / NET_R_MAP */
+#define MP_DATA_PC_COUNT 6
 /* A row a network match can name. Whether a Map Pack row is on THIS disc is mp_data_begin's
  * test: a guest without it gets -1 there and leaves with NET_R_MAP (mp_lobby.h), the host's
  * menu never offers it. Pure: the lobby header and its host tests use it. */

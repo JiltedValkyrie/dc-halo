@@ -83,6 +83,7 @@ KEYS = {
     "HALO_XISO": "YOUR OWN Halo CE Xbox disc image (.iso/.xiso) or extracted folder",
     "HALO2_XISO": "YOUR OWN Halo 2 Xbox disc image (.iso/.xiso) or extracted folder",
     "HALO2_MMP_XISO": "YOUR OWN Halo 2 Multiplayer Map Pack Xbox disc image (.iso/.xiso) or extracted folder (optional: adds its nine maps)",
+    "HALO_PC_DIR": "YOUR OWN Halo CE PC retail MAPS folder, install folder, or disc image (optional: adds 6 PC maps, flamethrower, fuel rod gun, rocket warthog)",
     "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE), reference only: read for behaviour, not compiled in",
     "PLAY_MODE": "how you play: emulator, gdemu or gdrom (see the 'How to play' step)",
     "BUILD_CONTENT": "what to build: campaign, multiplayer or both (see the 'What to build' step)",
@@ -92,12 +93,13 @@ KEYS = {
     "DC_BIOS_DIR": "Dreamcast BIOS directory (optional)",
     "DC_OUT": "output directory for assets + disc image",
 }
-OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP", "HALO2_MMP_XISO", "EMU", "FLYCAST_EXE", "DC_EMU", "PLAY_MODE", "BUILD_CONTENT"}
+OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP", "HALO2_MMP_XISO", "HALO_PC_DIR", "EMU", "FLYCAST_EXE", "DC_EMU", "PLAY_MODE", "BUILD_CONTENT"}
 # Plain-language names for the settings screen and setup; the KEY stays visible in small print for config.local readers.
 LABELS = {
     "HALO_XISO": "Halo CE disc",
     "HALO2_XISO": "Halo 2 disc",
     "HALO2_MMP_XISO": "Halo 2 Map Pack disc",
+    "HALO_PC_DIR": "Halo PC maps / CD",
     "KOS_BASE": "KallistiOS folder",
     "KOS_CC_BASE": "sh-elf compiler folder",
     "HALO_DECOMP": "OpenCE source folder",
@@ -1568,6 +1570,8 @@ def build_problem(cfg):
             return f"{LABELS[k]} not found at {cfg[k]}. Run: {L} setup"
     if cfg.get("HALO2_MMP_XISO") and not Path(cfg["HALO2_MMP_XISO"]).exists():   # optional, but a saved path must still be there
         return f"{LABELS['HALO2_MMP_XISO']} not found at {cfg['HALO2_MMP_XISO']}. Pick it again or clear it in Settings (or: {L} setup)"
+    if cfg.get("HALO_PC_DIR") and not Path(cfg["HALO_PC_DIR"]).exists():   # optional, but a saved path must still be there
+        return f"{LABELS['HALO_PC_DIR']} not found at {cfg['HALO_PC_DIR']}. Pick it again or clear it in Settings (or: {L} setup)"
     if not cfg.get("KOS_BASE"):
         return f"KallistiOS is not set up yet. Run: {L} setup (or {L} install kos), then {L} doctor"
     if not (Path(cfg["KOS_BASE"]) / "lib" / "dreamcast" / "libkallisti.a").exists():

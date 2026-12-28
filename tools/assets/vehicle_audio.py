@@ -774,14 +774,16 @@ def bake_oneshot(sound, ffmpeg, wav2adpcm, tmp, hm_data, max_rate=11025):
     min(source rate, max_rate), at most 65534 samples (the sound pak's playable limit)."""
     import ambient_bank as ab
     import halomap
+    use_map = hasattr(hm_data, "sound_raw")
     for r in sound["ranges"]:
         for v in range(r["actual"]):
             chunks = halomap.version_chain(r, v)
-            if not chunks or any(not p["size"] or p["compression"] not in (0, 1) for p in chunks):
+            if not chunks or any(not p["size"] or p["compression"] not in (0, 1, 3) for p in chunks):
                 continue
-            raw = [hm_data[p["file_offset"]:p["file_offset"] + p["size"]] for p in chunks]
+            raw = [hm_data.sound_raw(p) if use_map else hm_data[p["file_offset"]:p["file_offset"] + p["size"]] for p in chunks]
+            comp = chunks[0]["compression"]
             rate = min(sound["rate"], max_rate)
-            pcm = ab.decode_chain(raw, sound["compression"], sound["rate"], sound["channels"], ffmpeg, rate, tmp, f"o{sound['index']}")
+            pcm = ab.decode_chain(raw, comp, sound["rate"], sound["channels"], ffmpeg, rate, tmp, f"o{sound['index']}")
             pcm = pcm[:UNPLAYABLE_SAMPLES & ~7]
             n = len(pcm) & ~7
             if n < 64:
@@ -913,7 +915,12 @@ def build(name, plan_only=False, jobs=None):
         wav2adpcm = wav2adpcm.with_suffix("")
     from halomap import HaloMap
     from xiso import XIso
-    hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
+    import pc_map
+    is_pc = name in pc_map.PC_MP_MAPS
+    if is_pc:
+        hm = HaloMap.from_pc(pc_map.resolve_pc_maps_dir() / f"{name}.map")
+    else:
+        hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
     sounds = {s["index"]: s for s in hm.sounds() if s["index"] in wanted or s["index"] in shots}
     baked, shot_audio, chosen = {}, {}, {}
     horn_audio = None
@@ -931,10 +938,10 @@ def build(name, plan_only=False, jobs=None):
                 jobs_list.append((None, None))
             else:
                 jobs_list.append((dict(rec, ranges=[rec["ranges"][k]]), cap_of.get(tag)))
-        for tag, r in zip(tags, ex.map(lambda job: ab.bake_loop(job[0], ffmpeg, str(wav2adpcm), tmp, hm.data, max_rate=job[1]) if job[0] else None, jobs_list)):
+        for tag, r in zip(tags, ex.map(lambda job: ab.bake_loop(job[0], ffmpeg, str(wav2adpcm), tmp, hm, max_rate=job[1], align_zero=is_pc) if job[0] else None, jobs_list)):
             if r:
                 baked[tag] = r
-        for tag, r in zip(shots, ex.map(lambda tag: bake_oneshot(sounds[tag], ffmpeg, str(wav2adpcm), tmp, hm.data) if tag in sounds else None, shots)):
+        for tag, r in zip(shots, ex.map(lambda tag: bake_oneshot(sounds[tag], ffmpeg, str(wav2adpcm), tmp, hm) if tag in sounds else None, shots)):
             if r:
                 shot_audio[tag] = r
         shared = horn_shared_map() if has_vehicles else None

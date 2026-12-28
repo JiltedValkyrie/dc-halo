@@ -47,7 +47,15 @@ enum { WPN_H2_ENERGY_SWORD = WPN_CE_TYPES };
 #else
 #define WPN_H2_KINDS 0
 #endif
-#define WPN_TYPES (WPN_CE_TYPES + WPN_H2_KINDS)
+#define WPN_BASE_TYPES (WPN_CE_TYPES + WPN_H2_KINDS)
+/* Optional Halo CE Retail PC exclusive weapon kinds (MP ELF only; loaded via optional PCW1 trailer so vanilla weapons.bin files stay byte-identical). */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_H2_ON
+#define WPN_PC_KINDS 2
+enum { WPN_PC_FLAMETHROWER = WPN_BASE_TYPES, WPN_PC_FUELROD };
+#else
+#define WPN_PC_KINDS 0
+#endif
+#define WPN_TYPES (WPN_BASE_TYPES + WPN_PC_KINDS)
 /* The Halo 2 gun features the campaign sword never uses (dual wield, camera kicks, rumble rows,
  * bursts): multiplayer only. */
 #if WPN_H2_KINDS && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
@@ -65,7 +73,12 @@ static inline unsigned weapon_h2_standin(unsigned kind) {
 #else
     static const uint8_t standin[WPN_H2_KINDS] = { WPN_TYPES };   /* the sword */
 #endif
-    return kind >= WPN_CE_TYPES && kind < WPN_TYPES ? standin[kind - WPN_CE_TYPES] : kind;
+    if (kind >= WPN_CE_TYPES && kind < WPN_BASE_TYPES) return standin[kind - WPN_CE_TYPES];
+#if WPN_PC_KINDS
+    if (kind == WPN_PC_FLAMETHROWER) return WPN_RIFLE;
+    if (kind == WPN_PC_FUELROD) return WPN_ROCKET;
+#endif
+    return kind;
 }
 #endif
 /* First person animation slots kept per weapon (items/weapons.h: 7, 8, 9, 10, 11, 12, 21, 22, 23, 24, 25, 26). */
@@ -518,7 +531,7 @@ _Static_assert(sizeof(wpn_h2_t) == 12, "weapons.bin Halo 2 row");
 /* The Halo CE sound a Halo 2 kind plays when its own clip is not loaded: the melee swing of
  * the CE kind its record names, or (FP_STATE_READY only) that kind's ready sound.
  * WPN_NONE when the record names no kind or the state has none. Campaign only. */
-#if WPN_H2_KINDS && !DCE_MULTIPLAYER
+#if WPN_H2_KINDS && !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
 uint32_t weapon_ce_swing_fallback(unsigned kind);
 uint32_t weapon_ce_ready_fallback(unsigned kind, int fp_state);
 #else
@@ -1000,7 +1013,7 @@ float weapon_battery(const weapon_t *w);                 /* 1 - age */
 #ifndef DCE_SWORD_DRAIN_MP
 #define DCE_SWORD_DRAIN_MP 1   /* 1: the multiplayer sword drains too (retail multiplayer: no) */
 #endif
-#if !DCE_MULTIPLAYER || DCE_SWORD_DRAIN_MP
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || (defined(DCE_SWORD_DRAIN_MP) && DCE_SWORD_DRAIN_MP)
 #define WPN_SWORD_DRAINS 1     /* the energy sword spends battery on a hit */
 #else
 #define WPN_SWORD_DRAINS 0

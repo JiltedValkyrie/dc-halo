@@ -120,10 +120,12 @@ def loop_rate(seconds, max_rate=None):
     return min(rate, max(int(max_rate), MIN_RATE)) if max_rate else rate
 
 
-def make_loop(pcm, rate):
+def make_loop(pcm, rate, align_zero=False):
     """int16 mono samples -> (loop int16, length). The loop is at most LOOP_MAX samples (a multiple of 8) and its seam is cross faded:
     the first XFADE samples blend the head (fading in, equal power) with the samples that follow the loop end (fading out), so the
-    wrap from the last sample to the first continues the source instead of jumping. Source longer than LOOP_MAX + the fade is cut."""
+    wrap from the last sample to the first continues the source instead of jumping. Source longer than LOOP_MAX + the fade is cut.
+    align_zero (PC maps): remove DC bias and circularly rotate the seamless loop to a near-zero low-slope crossing so KOS wav2adpcm's
+    initial (history=0, step=127) encoder state cannot introduce a wrap click."""
     x = np.asarray(pcm, np.float64)
     n = len(x)
     xf = min(int(XFADE_SECONDS * rate), n // 4)
@@ -134,6 +136,14 @@ def make_loop(pcm, rate):
     if xf > 0:
         t = (np.arange(xf) + 0.5) / xf
         out[:xf] = x[:xf] * np.sin(t * math.pi / 2) + x[length:length + xf] * np.cos(t * math.pi / 2)
+    if align_zero and length > 8:
+        out -= float(np.mean(out))
+        prev = np.roll(out, 1)
+        nxt = np.roll(out, -1)
+        cost = np.abs(out) + np.abs(prev) + np.abs(out - prev) + 0.5 * np.abs(nxt - out)
+        k = int(np.argmin(cost))
+        if k:
+            out = np.roll(out, -k)
     return np.clip(np.rint(out), -32768, 32767).astype(np.int16), length
 
 
@@ -439,12 +449,14 @@ def census(m, name, index, by_tag, boxes):
         palette = [lsnd(bg[i]) if i in used and 0 <= i < len(bg) and bg[i] is not None else None for i in range(len(bg))]
         bsps[short] = dict(name=short, clusters=len(clusters), palette=palette, used=used,
                            pas=bn["sound pas data"].bytes(), cluster_bg=cluster_bg, ssce=[])
+    import pc_map
+    is_pc = name in pc_map.PC_MP_MAPS
     for pos, lids in placements:
         if not lids:
             continue
         for short, b in bsps.items():
             lo, hi = boxes[short]
-            if bool(((lo - 0.5 <= pos) & (np.array(pos) <= hi + 0.5)).all(1).any()):
+            if (is_pc and len(bsps) == 1) or bool(((lo - 0.5 <= pos) & (np.array(pos) <= hi + 0.5)).all(1).any()):
                 b["ssce"].append(dict(pos=pos, lsnds=lids))
     for tag in list(lsnds):   # resolve the snd! behind every track and detail
         for t in lsnds[tag]["tracks"]:
@@ -497,6 +509,22 @@ def decode_chain(chunks, comp, rate, channels, ffmpeg, out_rate, tmp, key):
             raise ValueError("Xbox ADPCM chunk is not block aligned")
         src.write_bytes(ima_wav(b"".join(chunks), rate, channels))
         args = [ffmpeg, "-v", "error", "-y", "-i", str(src)]
+    elif comp == 3:
+        ogg = tmp / f"{key}.ogg"
+        if len(chunks) == 1:
+            ogg.write_bytes(chunks[0])
+            args = [ffmpeg, "-v", "error", "-y", "-i", str(ogg)]
+            r = subprocess.run([*args, "-ar", str(out_rate), "-ac", "1", "-f", "s16le", "-"], check=True, capture_output=True)
+            ogg.unlink(missing_ok=True)
+            return np.frombuffer(r.stdout, "<i2")
+        parts = []
+        for ci, chunk in enumerate(chunks):
+            pfile = tmp / f"{key}_{ci}.ogg"
+            pfile.write_bytes(chunk)
+            r = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(pfile), "-ar", str(out_rate), "-ac", "1", "-f", "s16le", "-"], check=True, capture_output=True)
+            pfile.unlink(missing_ok=True)
+            parts.append(np.frombuffer(r.stdout, "<i2"))
+        return np.concatenate(parts) if parts else np.zeros(0, "<i2")
     else:
         src.write_bytes(b"".join(chunks))
         args = [ffmpeg, "-v", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", str(channels), "-i", str(src)]
@@ -508,6 +536,9 @@ def decode_chain(chunks, comp, rate, channels, ffmpeg, out_rate, tmp, key):
 def chain_seconds(chunks, comp, rate, channels):
     if comp == 1:
         return sum(len(c) // (36 * channels) * 64 for c in chunks) / rate
+    if comp == 3:
+        import sfx_quality as sfxq
+        return sum(sfxq.ogg_samples(c) for c in chunks) / rate
     return sum(len(c) // (2 * channels) for c in chunks) / rate
 
 
@@ -527,28 +558,36 @@ def adpcm(pcm, rate, wav2adpcm, tmp, key):
     return data
 
 
-def bake_loop(sound, ffmpeg, wav2adpcm, tmp, hm_data, max_rate=None):
-    """One loop snd! (tools/audio/halomap.py record) -> dict(data, rate, samples, seconds, version) or None when it has no data."""
+def bake_loop(sound, ffmpeg, wav2adpcm, tmp, hm_data, max_rate=None, align_zero=False, max_seconds=None):
+    """One loop snd! (tools/audio/halomap.py record) -> dict(data, rate, samples, seconds, version) or None when it has no data.
+    hm_data may be either raw map bytes (Xbox v5) or a HaloMap instance (supports PC v7 external sounds.map)."""
     import halomap
+    use_map = hasattr(hm_data, "sound_raw")
     versions = []
     for r in sound["ranges"]:
         for v in range(r["actual"]):
             chunks = halomap.version_chain(r, v)
-            if not chunks or any(not p["size"] or p["compression"] not in (0, 1) for p in chunks):
+            if not chunks or any(not p["size"] or p["compression"] not in (0, 1, 3) for p in chunks):
                 continue
-            raw = [hm_data[p["file_offset"]:p["file_offset"] + p["size"]] for p in chunks]
-            versions.append(dict(seconds=chain_seconds(raw, sound["compression"], sound["rate"], sound["channels"]), raw=raw,
+            raw = [hm_data.sound_raw(p) if use_map else hm_data[p["file_offset"]:p["file_offset"] + p["size"]] for p in chunks]
+            comp = chunks[0]["compression"]
+            versions.append(dict(seconds=chain_seconds(raw, comp, sound["rate"], sound["channels"]), raw=raw, comp=comp,
                                  name=chunks[0]["name"], gain=chunks[0]["gain"]))
         if versions:
             break   # the first pitch range that has data
     v = pick_version(versions)
     if not v:
         return None
-    rate = loop_rate(v["seconds"], max_rate)
+    target_secs = min(v["seconds"], max_seconds) if max_seconds is not None else v["seconds"]
+    rate = loop_rate(target_secs, max_rate)
     key = f"l{sound['index']}"
-    pcm = decode_chain(v["raw"], sound["compression"], sound["rate"], sound["channels"], ffmpeg, rate, tmp, key)
-    loop, length = make_loop(pcm, rate)
-    return dict(data=adpcm(loop, rate, wav2adpcm, tmp, key), rate=rate, samples=length, seconds=v["seconds"], version=v["name"],
+    pcm = decode_chain(v["raw"], v["comp"], sound["rate"], sound["channels"], ffmpeg, rate, tmp, key)
+    if max_seconds is not None:
+        cap_samples = int((max_seconds + XFADE_SECONDS) * rate)
+        if len(pcm) > cap_samples:
+            pcm = pcm[:cap_samples]
+    loop, length = make_loop(pcm, rate, align_zero=align_zero)
+    return dict(data=adpcm(loop, rate, wav2adpcm, tmp, key), rate=rate, samples=length, seconds=len(pcm) / rate if v["comp"] == 3 else v["seconds"], version=v["name"],
                 perm_gain=float(v["gain"]), source_versions=len(versions))
 
 
@@ -613,13 +652,18 @@ def build(name, plan_only=False, jobs=None):
     wav2adpcm = Path(cfg.get("KOS_BASE") or sys.exit("KOS_BASE not set")) / "utils/wav2adpcm/wav2adpcm.exe"
     if not wav2adpcm.exists():
         wav2adpcm = wav2adpcm.with_suffix("")
-    hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
+    import pc_map
+    is_pc = name in pc_map.PC_MP_MAPS
+    if is_pc:
+        hm = HaloMap.from_pc(pc_map.resolve_pc_maps_dir() / f"{name}.map")
+    else:
+        hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
     sounds = {s["index"]: s for s in hm.sounds() if s["index"] in loops_use}
     baked = {}
     with tempfile.TemporaryDirectory(prefix="haloamb_") as t, ThreadPoolExecutor(jobs or bake_limits.worker_threads()) as ex:
         tmp = Path(t)
         tags = sorted(loops_use)
-        for tag, r in zip(tags, ex.map(lambda tag: bake_loop(sounds[tag], ffmpeg, str(wav2adpcm), tmp, hm.data) if tag in sounds else None, tags)):
+        for tag, r in zip(tags, ex.map(lambda tag: bake_loop(sounds[tag], ffmpeg, str(wav2adpcm), tmp, hm, align_zero=is_pc) if tag in sounds else None, tags)):
             if r:
                 baked[tag] = r
     out_dir = base / "ambient"

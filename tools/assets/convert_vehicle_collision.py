@@ -48,7 +48,17 @@ SOLID = ("vehicles\\banshee\\",
 # and vehcoll_gather find no parts for them. A type the scenario never places gets no hull either (a50's Wraith, c40's dropship are palette entries only).
 SIMPLIFIED = ("vehicles\\ghost\\", "vehicles\\wraith\\", "vehicles\\scorpion\\", "vehicles\\c gun turret\\")
 SMALL_PART_WU = 0.5
-MP_VEHICLE_HULLS = {"bloodgulch": {"warthog", "ghost_mp", "scorpion_mp"}, "sidewinder": {"warthog", "ghost_mp", "scorpion_mp"}}   # all three placed types (src/mp_vehicles.h); other match maps have no drawn vehicle yet
+_PC_HULLS = {"mp_warthog", "rwarthog", "ghost_mp", "scorpion_mp", "banshee_mp", "banshee", "c gun turret_mp", "c gun turret"}
+MP_VEHICLE_HULLS = {
+    "bloodgulch": {"warthog", "ghost_mp", "scorpion_mp"},
+    "sidewinder": {"warthog", "ghost_mp", "scorpion_mp"},
+    "dangercanyon": _PC_HULLS,
+    "deathisland": _PC_HULLS,
+    "gephyrophobia": _PC_HULLS,
+    "icefields": _PC_HULLS,
+    "infinity": _PC_HULLS,
+    "timberland": _PC_HULLS,
+}   # all placed types (src/mp_vehicles.h)
 
 
 def part_extent(part):

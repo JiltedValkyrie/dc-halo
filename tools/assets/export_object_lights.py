@@ -110,7 +110,7 @@ def decode_lightmap(m, bd):
     """(h, w, 3) uint8 of a lightmap bitmap's base mip.  r5g6b5 as bitmaps.c:801-810 (v << 3 | v >> 2), anything else through convert_bitmaps.decode."""
     w, h, fmt, flags = bd["width"], bd["height"], bd["format"], bd["flags"]
     if fmt == "r5g6b5":
-        data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+        data = m.bitmap_bytes(bd) if hasattr(m, "bitmap_bytes") else m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
         px = cbm.morton_unswizzle(data, w, h, 2) if flags & 8 else np.frombuffer(data[:w * h * 2], np.uint8).reshape(h, w, 2)
         v = px[..., 0].astype(np.uint16) | (px[..., 1].astype(np.uint16) << 8)
         r, g, b = (v >> 11) & 31, (v >> 5) & 63, v & 31

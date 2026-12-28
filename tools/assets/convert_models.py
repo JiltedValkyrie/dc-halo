@@ -124,9 +124,37 @@ OVERRIDE = {}  # (geometry index, part index) -> callable(v, tris) -> (v, tris):
 FAR_OVERRIDE = {}
 
 
-def read_part(m, p):
+VDT_PC = np.dtype([("p", "<f4", 3), ("n", "<f4", 3), ("b", "<f4", 3), ("t", "<f4", 3), ("uv", "<f4", 2),
+                   ("n0", "<i2"), ("n1", "<i2"), ("w0", "<f4"), ("w1", "<f4")])
+
+
+def read_part(m, p, uscale=1.0, vscale=1.0):
     """One geometry part -> (vertices as VOUT, triangle list [a,b,c,...])."""
     nv, tc = p["vertex count"], p["triangle count"]
+    if getattr(m, "is_pc", False):
+        vbytes, strip, local_nodes = m.model_part_raw(p)
+        raw = np.frombuffer(vbytes, dtype=VDT_PC, count=nv)
+        tris = strip_to_list(strip)
+        if max(tris, default=0) >= nv:
+            raise ValueError("triangle index out of range")
+        v = np.zeros(nv, dtype=VOUT)
+        v["p"] = raw["p"]
+        v["n"] = np.clip(np.rint(raw["n"] * 127), -127, 127).astype(np.int8)
+        us = uscale if uscale else 1.0
+        vs = vscale if vscale else 1.0
+        # Halo CE PC stores float32 vertex UVs already pre-divided by base_map u/v scale
+        # (verified across all 6 PC maps: max |raw_uv| <= 1.0 even when scale is 2..3).
+        v["uv"] = np.clip(np.rint(raw["uv"] * 32767.0), -32768, 32767).astype(np.int16)
+        n0 = raw["n0"].astype(np.int32)
+        n1 = raw["n1"].astype(np.int32)
+        if local_nodes:
+            lut = np.array(local_nodes, dtype=np.int32)
+            n0 = np.where((n0 >= 0) & (n0 < len(lut)), lut[np.clip(n0, 0, len(lut) - 1)], n0)
+            n1 = np.where((n1 >= 0) & (n1 < len(lut)), lut[np.clip(n1, 0, len(lut) - 1)], n1)
+        v["n0"] = np.where(n0 < 0, 0, np.clip(n0, 0, 254)).astype(np.uint8)
+        v["n1"] = np.where(n1 < 0, 255, np.clip(n1, 0, 254)).astype(np.uint8)
+        v["w"] = np.clip(np.rint(raw["w0"] * 32767.0), 0, 32767).astype(np.uint16)
+        return v, tris
     vp = struct.unpack_from("<I", m.data, m.a2o(p["vertex offset"]) + 4)[0]
     raw = np.frombuffer(m.data, dtype=VDT, count=nv, offset=m.a2o(vp))
     strip = struct.unpack_from("<%dH" % (tc + 2), m.data, m.a2o(p["triangle offset"]))
@@ -397,6 +425,7 @@ ARENA_ORGANIC = ("scenery\\shrubs\\", "scenery\\rocks\\", "scenery\\bushes\\", "
 # ARMOUR REFLECTIONS (level.c: a non-vehicle env record), OFF draws none. His mesh is already Halo's one geometry (1126 triangles in every slot, the
 # viewer's 2252 counts both permutations); his base map is convert_bitmaps.py HIRES512_BITMAPS.
 FULL_FIDELITY_MODELS = {"characters\\monitor\\monitor"}
+PC_REFLECT_MODELS = ("weapons\\plasma_cannon\\fp\\fp", "weapons\\plasma_cannon\\plasma_cannon")
 PLANT_CUT_ON = False   # HELD until maintainers have seen the cuts in Blender (2026-10-29: a30 trees are Blender hand cuts); True ships the machine cut
 PLANT_CUT_TRIS = {"levels\\c10\\scenery\\c10_plantclump": 160, "levels\\c10\\scenery\\c10_smallplant": 110, "levels\\c10\\scenery\\c10_bigplant": 140,
                   "scenery\\plants\\plant_yellowbig": 150, "scenery\\plants\\plant_yellowsmall": 150}   # near triangles per model (path prefix); far = FAR_SHARE of it
@@ -441,6 +470,34 @@ def xfar_mp_tree(path):
         return False
     tail = path.rsplit("\\", 1)[-1]
     return ("\\trees\\" in path or tail.startswith("tree") or "\\plants\\" in path or "\\shrubs\\" in path)
+
+
+XFAR_MP_PC = False
+XFAR_PC_TREE_TRIS = 110
+XFAR_PC_TREE_MAX_TRIS = 150
+XFAR_PC_TREE_STRETCH = 1.25
+XFAR_PC_PROP_TRIS = 80
+XFAR_PC_PROP_MAX_TRIS = 120
+XFAR_PC_PROP_STRETCH = 1.25
+XFAR_PC_EXCLUDES = ("light fixture", "swamp_light_ground", "holo control", "holo command",
+                    "beam emitter", "waterfall_spray_emitter")
+
+
+def xfar_mp_pc_kind(path):
+    """Halo PC exclusive map XFAR scenery category ('tree', 'prop', or None). Active only when XFAR_MP_PC is True."""
+    if not XFAR_MP_PC:
+        return None
+    p = path.lower()
+    if any(ex in p for ex in XFAR_PC_EXCLUDES):
+        return None
+    tail = p.rsplit("\\", 1)[-1]
+    if "\\trees\\" in p or tail.startswith("tree") or "mp_tree_" in tail:
+        return "tree"
+    if ("\\rocks\\" in p or "boulder" in tail or "beacon" in tail or "flag_base" in tail
+            or "c_field_generator" in tail or "c_storage" in tail
+            or "h_barricade" in tail or "c_uplink" in tail):
+        return "prop"
+    return None
 
 
 CHARACTER_TIERS_ON = True   # main: False with --no-character-tiers (models.pak as before, empty side paks)
@@ -869,8 +926,13 @@ def flat_colour(sh):
 
 
 def sky_water(tag, sh):
-    """#296: a swat (water) shader on a sky model (tag path under sky\\): the sky's ocean."""
-    return bool(sh and getattr(sh, "tag", None) and getattr(sh, "cls", None) == "swat" and (tag.path or "").startswith("sky\\"))
+    """#296: a swat (water) shader on a sky model (tag path under sky\\): the sky's ocean (and PC scex reflection sky water such as clear afternoon water simple)."""
+    if not sh or not getattr(sh, "tag", None) or not (tag.path or "").startswith("sky\\"):
+        return False
+    cls = getattr(sh, "cls", None)
+    if cls == "swat":
+        return True
+    return bool(cls == "scex" and getattr(getattr(tag, "m", None), "is_pc", False) and sh.tag.node["first map type"] != "2d map")
 
 
 def numeric_flags(sh):
@@ -1153,6 +1215,9 @@ def convert(m, tag, only_low=False):
         spec = er.spec_for(s["shader"])
         if not src and (vehicle or tag.path in FULL_FIDELITY_MODELS or (GALLERY and tag.path not in er.SHEEN_MODELS)):   # the viewer: every cube shader of every model (OpenCE reflects every soso; the game only the Chief, vehicles and enemy sheen), the enemies keep their sheen record
             src, spec = er.vehicle_env_source(s["shader"]), er.VEHICLE_ENV_SPEC
+        if not src and getattr(m, "is_pc", False) and tag.path in PC_REFLECT_MODELS:
+            # Halo CE PC Fuel Rod Gun iridescent Covenant reflection (cubemap banshee) at ENV_LEVEL_VISOR (1)
+            src, spec = er.vehicle_env_source(s["shader"]), er.EnvSpec(1, False, False, None)
         if not src and not only_low:   # an enemy's cube shader: the base pass sheen only (env_reflect.py SHEEN_ENV_SPEC, level 4)
             src, spec = er.sheen_env_source(s["shader"], tag.path), er.SHEEN_ENV_SPEC
         if src and cb.base_map(s["shader"])[1] == 0 and cb.base_map(s["shader"])[0] is not None and (spec.models is None or tag.path in spec.models):
@@ -1259,11 +1324,11 @@ def convert(m, tag, only_low=False):
             read[(gi, raw, far)] = []
             for pi, p in enumerate(geoms[gi]["parts"]):
                 if p["vertex count"] and p["triangle count"]:
-                    v, tris = read_part(m, p)
+                    v, tris = read_part(m, p, uscale, vscale)
                     swap = PANE_SWAPS.get(tag.path, {}).get((gi, pi)) if not GALLERY else None
                     if swap is not None:   # PANE_SWAPS: another geometry's pane, the same shader and node frame (or the build stops)
                         sp = geoms[swap[0]]["parts"][swap[1]]
-                        sv, tris = read_part(m, sp)
+                        sv, tris = read_part(m, sp, uscale, vscale)
                         if sp["shader index"] != p["shader index"] or set(sv["n0"].tolist()) != set(v["n0"].tolist()):
                             raise ValueError(f"{tag.path}: G{gi}_P{pi} takes G{swap[0]}_P{swap[1]}, which is another shader or node frame")
                         v = sv
@@ -1312,8 +1377,14 @@ def convert(m, tag, only_low=False):
     if far_only:
         ratio = far_ratio
 
-    tier_tris = XFAR_FAR_TRIS if XFAR_BLOB else ARENA_FAR_TRIS
-    arena_cut = (ARENA_BLOB or XFAR_BLOB) and prop and (arena_organic(tag.path) or (XFAR_BLOB and xfar_mp_tree(tag.path))) and model_total > (XFAR_MESH_MIN_TRIS if XFAR_BLOB else ARENA_FAR_TRIS)   # the models_a.pak / models_x.pak blob: one geometry cut to ARENA_FAR_TRIS / XFAR_FAR_TRIS, near == far
+    pc_xfar_kind = xfar_mp_pc_kind(tag.path) if XFAR_BLOB else None
+    if XFAR_BLOB and pc_xfar_kind == "tree":
+        tier_tris = XFAR_PC_TREE_TRIS
+    elif XFAR_BLOB and pc_xfar_kind == "prop":
+        tier_tris = XFAR_PC_PROP_TRIS
+    else:
+        tier_tris = XFAR_FAR_TRIS if XFAR_BLOB else ARENA_FAR_TRIS
+    arena_cut = (ARENA_BLOB or XFAR_BLOB) and prop and (arena_organic(tag.path) or (XFAR_BLOB and (xfar_mp_tree(tag.path) or pc_xfar_kind is not None))) and model_total > (XFAR_MESH_MIN_TRIS if XFAR_BLOB else ARENA_FAR_TRIS)   # the models_a.pak / models_x.pak blob: one geometry cut to ARENA_FAR_TRIS / XFAR_FAR_TRIS, near == far
 
     def target_for(gi, role):
         total = gtris(gi)
@@ -1476,19 +1547,26 @@ def convert(m, tag, only_low=False):
                 keep_seams = (len(nodes) > 1 or (role == "near" and not far_only)) and tag.index not in VEHICLE_UNLOCK and not arena_cut
                 if arena_cut and XFAR_BLOB:   # her far-far QEM: the budget grows to XFAR_MAX_TRIS while the texture stretches; the UV-preserving cut first, the plain quadric cut when that stalls; a prop that cannot hold XFAR_UV_STRETCH has no row
                     whole_v, whole_t = v, tris
+                    xfar_max = XFAR_PC_TREE_MAX_TRIS if pc_xfar_kind == "tree" else XFAR_PC_PROP_MAX_TRIS if pc_xfar_kind == "prop" else XFAR_MAX_TRIS
+                    xfar_stretch_lim = XFAR_PC_TREE_STRETCH if pc_xfar_kind == "tree" else XFAR_PC_PROP_STRETCH if pc_xfar_kind == "prop" else XFAR_UV_STRETCH
                     best = None
-                    for budget_tris in sorted({share, max(share, int(share * 1.25)), max(share, int(share * 1.5)), max(share, XFAR_MAX_TRIS * n // total)}):
+                    for budget_tris in sorted({share, max(share, int(share * 1.25)), max(share, int(share * 1.5)), max(share, xfar_max * n // total)}):
                         for cut in (lambda: uv_cut(whole_v, whole_t, budget_tris, uscale, vscale), lambda: decimate_to(whole_v, whole_t, budget_tris, False)):
                             cut_v, cut_t = cut()
                             stretch = uv_stretch(whole_v, whole_t, cut_v, cut_t, uscale, vscale)
                             if len(cut_t) // 3 <= budget_tris * 1.15 and (best is None or stretch < best[0]):
                                 best = (stretch, cut_v, cut_t)
-                            if best is not None and best[0] <= XFAR_UV_STRETCH:
+                            if best is not None and best[0] <= xfar_stretch_lim:
                                 break
-                        if best is not None and best[0] <= XFAR_UV_STRETCH:
+                        if best is not None and best[0] <= xfar_stretch_lim:
                             break
-                    if best is None or best[0] > XFAR_UV_STRETCH:
-                        raise XfarSkip(f"{tag.path}: UV stretch {best[0] if best else float('nan'):.2f} within {XFAR_MAX_TRIS} triangles")
+                    if best is None or best[0] > xfar_stretch_lim:
+                        if pc_xfar_kind == "tree" or (pc_xfar_kind == "prop" and model_total > 250):
+                            if best is None:
+                                cut_v, cut_t = decimate_to(whole_v, whole_t, max(8, xfar_max * n // total), False)
+                                best = (uv_stretch(whole_v, whole_t, cut_v, cut_t, uscale, vscale), cut_v, cut_t)
+                        else:
+                            raise XfarSkip(f"{tag.path}: UV stretch {best[0] if best else float('nan'):.2f} within {xfar_max} triangles")
                     v, tris = best[1], best[2]
                 elif plant_cut and not arena_cut:   # the better of the UV-preserving and the plain quadric cut by texture stretch
                     best = None
@@ -1972,7 +2050,7 @@ def main(argv):
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
     cb.cbm.enable_edits(m, name, "--no-import" not in argv)   # soft / SH4DER colours, reflection masks: the edited textures
-    tags = [t for t in m.find("mode") if t.path not in DROPPED_MODELS]   # the flamethrower never comes up in play (2026-11-18)
+    tags = [t for t in m.find("mode") if getattr(m, "is_pc", False) or t.path not in DROPPED_MODELS]   # keep flamethrower models on PC maps (drop_no_area strips degenerate tris)
     names = i3.model_names(tags)
     only = {int(x) for x in argv[argv.index("--only-model") + 1].split(",")} if "--only-model" in argv else None   # one tag or a comma list
     if only is not None:
@@ -2075,8 +2153,10 @@ def main(argv):
             xfar_rows.append((t.index, sx_blob, zlib.crc32(blob)))
             stats["sxfar"] = sx_stats
         xfar_ov = i3.model_overrides(m, t, names, name, xfar=True) if "--no-import" not in argv and t.index in PROP_MODELS else {}   # her hand-made low-poly rock
+        pc_kind = xfar_mp_pc_kind(t.path)
+        near_t = stats.get("prop_lod", {}).get("near_tris", 0)
         if ("--no-xfar" not in argv and not tiers and t.index in PROP_MODELS and "error" not in stats and "--lod-only-low" not in argv
-                and (((arena_organic(t.path) or xfar_mp_tree(t.path)) and stats.get("prop_lod", {}).get("near_tris", 0) > XFAR_MESH_MIN_TRIS) or xfar_ov)):
+                and (((arena_organic(t.path) or xfar_mp_tree(t.path) or pc_kind is not None) and near_t > XFAR_MESH_MIN_TRIS) or xfar_ov)):
             XFAR_BLOB = True
             saved_override = dict(OVERRIDE)
             saved_far = dict(FAR_OVERRIDE)
@@ -2089,6 +2169,9 @@ def main(argv):
                 print(f"  XFAR: no row, {skip}")
                 x_blob, x_stats, x_data = None, {}, None
                 stats["xfar_skipped"] = str(skip)
+                if pc_kind == "prop" and near_t <= 250:
+                    xfar_rows.append((t.index, b"", zlib.crc32(blob)))
+                    stats["xfar_self"] = True
             finally:
                 XFAR_BLOB = False
                 OVERRIDE.clear()
@@ -2101,8 +2184,8 @@ def main(argv):
                     (out / "obj").mkdir(exist_ok=True)
                     write_obj(out / "obj" / f"{t.index:04d}_{t.path.replace(chr(92), '_')[-40:]}_xfar.obj", x_data)
                 stats["xfar"] = dict(arena_far_report(data, x_data), blob_bytes=len(x_blob), models_pak_bytes=len(blob), hand_cut=bool(xfar_ov))
-        elif ("--no-xfar" not in argv and not tiers and t.index in PROP_MODELS and "error" not in stats and "--lod-only-low" not in argv and xfar_mp_tree(t.path)):
-            xfar_rows.append((t.index, b"", zlib.crc32(blob)))   # MULTIPLAYER, a tree / plant of XFAR_MESH_MIN_TRIS triangles or fewer: a size 0 row = level.c xfar_self, its own mesh reaches XFAR_WU (no card, no cut)
+        elif ("--no-xfar" not in argv and not tiers and t.index in PROP_MODELS and "error" not in stats and "--lod-only-low" not in argv and (xfar_mp_tree(t.path) or pc_kind is not None)):
+            xfar_rows.append((t.index, b"", zlib.crc32(blob)))   # MULTIPLAYER, a tree / plant / PC scenery of XFAR_MESH_MIN_TRIS triangles or fewer: a size 0 row = level.c xfar_self, its own mesh reaches XFAR_WU (no card, no cut)
             stats["xfar_self"] = True
         if "--no-arena-far" not in argv and t.path in OUTPOST_SLOT_LODS and t.path in CHARACTER_SLOT_LODS and "error" not in stats and "--lod-only-low" not in argv:
             kept_slots = CHARACTER_SLOT_LODS[t.path]

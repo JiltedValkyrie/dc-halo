@@ -53,7 +53,7 @@ def config():
             if "=" in line and not line.startswith("#"):
                 k, v = line.split("=", 1)
                 cfg[k.strip()] = v.strip()
-    cfg.update({k: v for k, v in os.environ.items() if k in ("HALO_XISO", "KOS_BASE", "FFMPEG", "DC_OUT")})
+    cfg.update({k: v for k, v in os.environ.items() if k in ("HALO_XISO", "HALO_PC_DIR", "KOS_BASE", "FFMPEG", "DC_OUT")})
     return cfg
 
 
@@ -132,6 +132,11 @@ def convert_one(job, ffmpeg, wav2adpcm, tmp, soxr=None):
         wav, _ = ima_wav(raw, rate, channels)
         src.write_bytes(wav)
         args = [ffmpeg, "-v", "error", "-y", "-i", str(src)]
+    elif comp == 3:  # Ogg Vorbis (Halo PC retail)
+        ogg = tmp / f"{key}.ogg"
+        ogg.write_bytes(raw)
+        src = ogg
+        args = [ffmpeg, "-v", "error", "-y", "-i", str(src)]
     else:  # 0: 16 bit little endian PCM
         src.write_bytes(raw)
         args = [ffmpeg, "-v", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", str(channels), "-i", str(src)]
@@ -176,7 +181,6 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="only first N sounds (testing)")
     a = ap.parse_args()
     cfg = config()
-    image = cfg.get("HALO_XISO") or sys.exit("HALO_XISO not set (config/config.local)")
     ffmpeg = cfg.get("FFMPEG") or shutil.which("ffmpeg") or sys.exit("ffmpeg not found")
     wav2adpcm = Path(cfg.get("KOS_BASE") or sys.exit("KOS_BASE not set")) / "utils/wav2adpcm/wav2adpcm.exe"
     if not wav2adpcm.exists():
@@ -191,26 +195,34 @@ def main():
     soxr = disc_profile.ffmpeg_has_soxr(ffmpeg)
     out.mkdir(parents=True, exist_ok=True)
 
-    m = HaloMap(XIso(image).read_file(f"maps/{a.map}.map"))
+    sys.path.insert(0, str(ROOT / "tools" / "assets"))
+    import pc_map
+    is_pc = a.map in pc_map.PC_MP_MAPS
+    if is_pc:
+        m = HaloMap.from_pc(pc_map.resolve_pc_maps_dir() / f"{a.map}.map") if pc_map.resolve_pc_maps_dir() else sys.exit("HALO_PC_DIR not set or missing maps")
+    else:
+        image = cfg.get("HALO_XISO") or sys.exit("HALO_XISO not set (config/config.local)")
+        m = HaloMap(XIso(image).read_file(f"maps/{a.map}.map"))
     sounds = list(m.sounds())[:a.limit or None]
     jobs, meta = [], {}
     for s in sounds:
         for pi, p in enumerate(s["perms"]):
-            if not p["size"] or p["compression"] not in (0, 1):
+            if not p["size"] or p["compression"] not in (0, 1, 3):
                 continue
             key = f"{s['index']}_{pi}"
-            raw = m.data[p["file_offset"]:p["file_offset"] + p["size"]]
+            raw = m.sound_raw(p) if hasattr(m, "sound_raw") else m.data[p["file_offset"]:p["file_offset"] + p["size"]]
             kind = category(s["name"], s.get("sound_class"))
             if kind not in wanted:
                 continue
             max_rate = pak_rate(kind, encoding)
             meta[key] = dict(sound=s["name"], tag=s["index"], perm=p["name"], gain=round(p["gain"], 4),
                              skip=round(p["skip_fraction"], 6), pak=kind)
+            out_ch = 1 if (is_pc and kind == "sfx" and s["channels"] > 1) else pak_channels(kind, s["channels"], encoding)
             if kind == "sfx":   # a rate per sound class, kept inside the AICA counter; sfx_areas.py scales sizes to other class rates from these fields
                 src_samples = sfxq.source_samples(raw, p["compression"], s["channels"])
-                max_rate = sfxq.clip_rate(tiers, s["sound_class"], s["rate"], src_samples, s["channels"], class_rates, a.sfx_rate)
+                max_rate = sfxq.clip_rate(tiers, s["sound_class"], s["rate"], src_samples, out_ch, class_rates, a.sfx_rate)
                 meta[key].update(cls=s["sound_class"], src_rate=s["rate"], src_samples=src_samples)
-            jobs.append((key, raw, p["compression"], s["rate"], s["channels"], max_rate, pak_channels(kind, s["channels"], encoding)))
+            jobs.append((key, raw, p["compression"], s["rate"], s["channels"], max_rate, out_ch))
     print(f"{len(sounds)} sounds, {len(jobs)} permutations, jobs={a.jobs}, sfx classes above {a.sfx_rate} Hz: {len(class_rates)} (tiers {tiers['digest']}, {a.sfx_quality})")
 
     paks = {c: bytearray() for c in ("sfx", "music", "dialog", "cutscene", "aivox")}

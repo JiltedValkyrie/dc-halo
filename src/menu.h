@@ -1264,7 +1264,7 @@ static inline int menu_mp_score_default(int type) { return mp_type_score_default
 /* The setup our network match can carry (mp_lobby.h mp_lobby_rules_valid). Another setup plays offline with bots (LOCAL, HEAD-TO-HEAD) or cannot be listed (FIND MATCH). */
 /* Every match map (mp_data.h MP_DATA_NET_MAPS; src/net/menu_net.c asserts it); the menu offers
  * a Map Pack map only when this disc has it. */
-#define MENU_MP_NET_MAPS 34
+#define MENU_MP_NET_MAPS 40
 static inline int menu_mp_net_rules(const menu_t *m) {
     const int score = mp_type_score_value(m->mp_type, m->mp_score);
     const int map_ok = m->mp_map >= 0 && m->mp_map < MENU_MP_NET_MAPS;

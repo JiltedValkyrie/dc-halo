@@ -46,6 +46,12 @@ static inline unsigned mp_bot_kind_class(unsigned kind) {
         return MP_GUN_ROCKET;
     case WPN_H2_PLASMA_RIFLE:
         return MP_GUN_PLASMA;   /* #230: a heat gun */
+#if WPN_PC_KINDS
+    case WPN_PC_FLAMETHROWER:
+        return MP_GUN_SHOTGUN;  /* close-range rush weapon */
+    case WPN_PC_FUELROD:
+        return MP_GUN_PLASMA;   /* heat/battery arc-splash weapon */
+#endif
 #endif
     case WPN_PISTOL: return MP_GUN_PISTOL;
     case WPN_ROCKET: return MP_GUN_ROCKET;

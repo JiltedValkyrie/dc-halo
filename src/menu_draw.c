@@ -3042,7 +3042,13 @@ static void page_mp(page_t *p, const menu_t *m) {
         "A floodlit arena with two recharge stations.",
         "Platforms and walkways around a rocky pillar.",
         "", "", "", "", "", "", "", "", "",   /* Map Pack rows: no note until its text is sourced */
-        "", "", "", ""   /* the four later Halo 2 rows: the same */
+        "", "", "", "",   /* the four later Halo 2 rows: the same */
+        "A steep canyon with two bases, ramps and a tunnel.",
+        "A ringed island with beaches, ocean water and bases.",
+        "High twilight bridges suspended over a deep chasm.",
+        "An icy valley with frozen caves and twin bases.",
+        "A vast Halo ring span linked by bridges and teleporters.",
+        "A misty pine valley with a waterfall and rocky stream."
     };
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;

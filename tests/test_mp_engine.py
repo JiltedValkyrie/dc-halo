@@ -539,7 +539,10 @@ class MpVehicles(MpEngineHost):
     def test_bake_steps(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
         import build_map
-        self.assertEqual(build_map.MP_VEHICLE_MAPS, ("bloodgulch", "sidewinder"))
+        self.assertEqual(
+            build_map.MP_VEHICLE_MAPS,
+            ("bloodgulch", "sidewinder", "dangercanyon", "deathisland", "gephyrophobia", "icefields", "infinity", "timberland"),
+        )
         for name in build_map.MP_VEHICLE_MAPS:
             s = build_map.steps(name)
             for step in ("vehicles", "vehicle-collision", "vehicle-audio"):
@@ -1042,22 +1045,31 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn("((size_t)pcount + MP_ITEMS_MAX + 2) * PL_ROW_BYTES", self.lv)   # the .pl rows follow the cap
         self.assertIn("mp_grenade_pickup_kept((unsigned)r->match.game.count, mp_item_real_roll(&r->rng))", self.lv)   # game_engine_remap_equipment
 
-    def test_item_cap_covers_every_baked_map(self):   # F-MP-ZANZIBAR (#52): MP_ITEMS_MAX 72 keeps all 65 Slayer rows of Zanzibar (the camouflage is the 65th); no map drops one; the bots' mask covers the cap
+    def test_item_cap_covers_every_baked_map(self):   # F-MP-ZANZIBAR (#52) + PC maps: vanilla MP_ITEMS_MAX is 72 (Zanzibar 65), PC (WPN_PC_KINDS >= 2) is 112 (Ice Fields 104, Infinity 77)
         items_h = (ROOT / "src/mp_items.h").read_text(encoding="utf-8")
-        cap = int(re.search(r"#define MP_ITEMS_MAX (\d+)", items_h).group(1))
-        bits = int(re.search(r"#define MP_BOT_ITEM_BITS (\d+)", (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")).group(1))
-        self.assertEqual(cap, 72)
-        self.assertGreaterEqual(bits, cap)
-        self.assertEqual(bits % 32, 0)
+        bot_h = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
+        caps = [int(m) for m in re.findall(r"#define MP_ITEMS_MAX (\d+)", items_h)]
+        bits_list = [int(m) for m in re.findall(r"#define MP_BOT_ITEM_BITS (\d+)", bot_h)]
+        self.assertIn(72, caps)
+        self.assertIn(112, caps)
+        cap_vanilla, cap_pc = min(caps), max(caps)
+        self.assertEqual((cap_vanilla, cap_pc), (72, 112))
+        self.assertIn(96, bits_list)
+        self.assertIn(128, bits_list)
+        for b in bits_list:
+            self.assertEqual(b % 32, 0)
+        self.assertGreaterEqual(max(bits_list), cap_pc)
         files = sorted((ROOT / "assets_build").glob("*/mpgame*.bin"))
         if not files:
             self.skipTest("no baked mpgame*.bin")
         sys.path.insert(0, str(ROOT / "tools" / "assets"))
         import export_netgame as en
+        pc_maps = {"dangercanyon", "deathisland", "gephyrophobia", "icefields", "infinity", "timberland"}
         for f in files:
             items = en.unpack(f.read_bytes())[2]
             slayer = [x for x in items if x[6] >= 0 and en.match_game_type(en.GT_SLAYER, x[2])]
-            self.assertLessEqual(len(slayer), cap, f.name)
+            limit = cap_pc if f.parent.name in pc_maps else cap_vanilla
+            self.assertLessEqual(len(slayer), limit, f.name)
             if f.name == "mpgame_zanzibar.bin":
                 self.assertEqual(len(slayer), 65)
 

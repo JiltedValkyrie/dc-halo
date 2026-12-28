@@ -46,6 +46,36 @@ OPAQUE_AT_RUNTIME = frozenset()   # set by main() from tools/assets/opaque_runti
 OPAQUE_TIER_B = True              # second bake step: the table's tier_b_ok, model users verified from the tags (Parity's conditions, OpenCE rasterizer_xbox_models.c:1155-1180 senv, :1824-1834 soso); False = tier A only
 OPAQUE_EXCLUDE = {}               # tag index -> why it stays 4444 / 1555 although the table lists it (named exceptions)
 MAP_ID = "a10"        # set by main(); the map whose import_3d texture overrides apply
+IS_PC = False         # set by main() from getattr(m, "is_pc", False): strictly gates PC-only upgrades
+PC_HIRES_BITMAPS = {
+    "weapons\\plasma_cannon\\fp\\bitmaps\\fp_plasmacannon",
+    "weapons\\flamethrower\\bitmaps\\flamethrower",
+}
+PC_TERRAIN_HIRES512 = {
+    "levels\\test\\timberland\\bitmaps\\timberland_ground",
+    "levels\\test\\deathisland\\bitmaps\\new_death_beach",
+    "levels\\test\\dangercanyon\\bitmaps\\dangercanyon_ground",
+    "levels\\test\\icefields\\bitmaps\\icefields_ground",
+    "levels\\test\\infinity\\bitmaps\\infinity ground",
+}
+PC_TERRAIN_HIRES512_BY_MAP = {
+    "gephyrophobia": {"levels\\b40\\bitmaps\\b40_cliff_wall"},
+}
+PC_TERRAIN_HIRES256 = {
+    "levels\\b30\\bitmaps\\cliffs",
+    "levels\\test\\dangercanyon\\bitmaps\\dangercanyon_cliff_walls",
+    "levels\\test\\icefields\\bitmaps\\icefields_cliff_walls",
+    "levels\\test\\infinity\\bitmaps\\infinity cliff",
+}
+
+
+def _pc_terrain_hires512(path):
+    p = path.lower()
+    return IS_PC and (p in PC_TERRAIN_HIRES512 or p in PC_TERRAIN_HIRES512_BY_MAP.get(MAP_ID, ()))
+
+
+PC_CLOUD_FIRE = "weapons\\flamethrower\\bitmaps\\cloud fire"
+PC_TERRAIN_DETAIL = {}   # base tag index -> senv node for PC terrain detail/bump baking into base maps
 BS_LILY = "\\lily top (baked)"   # bitmaps.json name suffix of a lily quad's baked bitmap (lily_quads.py; no tag behind it)
 USE_IMPORT = True     # --no-import clears it
 
@@ -369,10 +399,12 @@ CAMPAIGN_UNUSED_SHELL = ("loading", "xdemos_wait", "postgame_carnage_report", "a
 
 
 def skipped_for_kind(path, kind):
-    """True when a bitmap tag path is UI art this map kind never draws (only the campaign skips any)."""
+    """True when a bitmap tag path is UI art this map kind never draws (campaign skips unused UI; PC MP skips ui\\shell\\)."""
+    low = path.lower()
+    if IS_PC and low.startswith("ui" + chr(92) + "shell" + chr(92)):
+        return True
     if kind != KIND_CAMPAIGN:
         return False
-    low = path.lower()
     leaf = low.split(chr(92))[-1]
     if ENV_VQ and low in ENV_UNUSED_PATHS and not (low in ENV_MAP_KEEPS and MAP_ID in ENV_MAP_KEEPS[low]):
         return True
@@ -404,6 +436,7 @@ VEHICLE_GAIN_MAX = 2.0
 # world's object textures, so the Warthog (the one placed vehicle) gets ~1/5 of it and each script-only vehicle ~1/12.
 VEHICLE_TEXTURE_BUDGET = {
     "vehicles\\warthog\\warthog": 256 * 1024,
+    "vehicles\\rwarthog\\rwarthog": 288 * 1024,
     "vehicles\\banshee\\banshee": 64 * 1024,
     "vehicles\\pelican\\pelican": 72 * 1024,
     "vehicles\\c_dropship\\c_dropship": 48 * 1024,
@@ -976,11 +1009,18 @@ def bump_alpha_table(m):
     return out
 
 
+def _bitmap_raw(m, bd):
+    if hasattr(m, "bitmap_bytes"):
+        return m.bitmap_bytes(bd)
+    pos, size = bd["pixel data offset"], bd["pixel data size"]
+    return m.data[pos:pos + size]
+
+
 def bump_alpha(m, tag, size):
     """Alpha (H,W uint8) of a bump bitmap's base level as the Xbox alpha test sees it, resized to size, or None."""
     bd = tag.node["bitmap data"][0]
     w, h = bd["width"], bd["height"]
-    data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+    data = _bitmap_raw(m, bd)
     if bd["format"] == "p8 bump":
         px = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else \
             np.frombuffer(data[:w * h], np.uint8).reshape(h, w)
@@ -1086,8 +1126,7 @@ def enable_edits(m, map_id, use_import=True):
 def decode_raw(m, bd):
     """Decode the base mip of a bitmap data element to a PIL RGBA image, or None if unsupported (no edits)."""
     w, h, fmt, flags = bd["width"], bd["height"], bd["format"], bd["flags"]
-    pos, size = bd["pixel data offset"], bd["pixel data size"]
-    data = m.data[pos:pos + size]
+    data = _bitmap_raw(m, bd)
     if fmt in ("dxt1", "dxt3", "dxt5"):
         block = 8 if fmt == "dxt1" else 16
         n = ((w + 3) // 4) * ((h + 3) // 4) * block
@@ -1694,8 +1733,158 @@ def shield_bake(mask_img, noise_img, offset_img, row):
 def apply_shield_bake(m, img, row):
     """The bake hook: the noise and the offset come from the map's own tags."""
     def other(path):
-        return decode(m, [t for t in m.find("bitm") if t.path.lower() == path][0].node["bitmap data"][0])
-    return shield_bake(img, other(row.get("noise", SHIELD_NOISE)), other(row["offset"]), row)
+        hits = [t for t in m.find("bitm") if t.path.lower() == path]
+        return decode(m, hits[0].node["bitmap data"][0]) if hits and hits[0].node["bitmap data"] else None
+    noise = other(row.get("noise", SHIELD_NOISE))
+    offset = other(row["offset"])
+    if noise is None or offset is None:
+        return img
+    return shield_bake(img, noise, offset, row)
+
+
+PC_SHIELD_DUST = "scenery\\c_field_generator\\bitmaps\\c_field_generator_dust"
+PC_SHIELD_MASKS = {
+    "scenery\\c_field_generator\\bitmaps\\shield mask",
+    "powerups\\over shield\\bitmaps\\overshield",
+    "characters\\jackal\\bitmaps\\shield mask",
+}
+PC_TP_SHIELD_MASK = "scenery\\teleporter_shield\\bitmaps\\teleporter_shield_mask"
+PC_TP_SHIELD_DUST = "scenery\\teleporter_shield\\bitmaps\\teleporter_shield_dust"
+PC_TP_CONE_DUST = "scenery\\teleporter_base\\bitmaps\\teleporter_dust"
+PC_TP_VOL_DUST = "scenery\\teleporter_base\\bitmaps\\base volumetric dust"
+PC_SHADE_TENDRIL_MASK = "levels\\c20\\devices\\index platform\\bitmaps\\energy tendril mask"
+PC_SHADE_SHIELD_NOISE = "characters\\jackal\\bitmaps\\shield noise"
+PC_SHADE_TENDRIL_OFFSET = "levels\\c20\\devices\\index platform\\bitmaps\\energy tendril offset"
+# Exact Xbox/OpenCE `a50.map` `vehicles\c gun turret\shaders\beam tendril` (sotr) 7-stage constants:
+# stage 0 lower bound (A out = 0, fn[0] `turret energy tendril` = `zero`) = (0.4, 0.35),
+# stage 6 lower bound constant_color0 = (0.0, 0.329412, 0.423529) cool cyan-teal, blend ONE x ONE.
+PC_SHADE_TENDRIL_ROW = {"stage0": (0.4, 0.35), "add": (0.0, 0.329412, 0.423529)}
+_PC_SHADE_TENDRIL_OFFSET_CACHE = None
+
+
+def _pc_shade_tendril_offset(m):
+    """Return decoded `energy tendril offset` RGBA image from `m`, else cached from Xbox `a50` (same disc), else None."""
+    global _PC_SHADE_TENDRIL_OFFSET_CACHE
+    hits = [t for t in m.find("bitm") if t.path.lower() == PC_SHADE_TENDRIL_OFFSET]
+    if hits and hits[0].node["bitmap data"]:
+        return decode(m, hits[0].node["bitmap data"][0])
+    if _PC_SHADE_TENDRIL_OFFSET_CACHE is None:
+        try:
+            m_a50 = ht.load_map("a50")
+            ahits = [t for t in m_a50.find("bitm") if t.path.lower() == PC_SHADE_TENDRIL_OFFSET]
+            _PC_SHADE_TENDRIL_OFFSET_CACHE = decode(m_a50, ahits[0].node["bitmap data"][0]).convert("RGBA") if ahits and ahits[0].node["bitmap data"] else False
+        except Exception:
+            _PC_SHADE_TENDRIL_OFFSET_CACHE = False
+    return _PC_SHADE_TENDRIL_OFFSET_CACHE or None
+
+
+def apply_pc_shade_tendril_bake(m, img):
+    """PC-only bake for energy tendril mask (sole user on PC MP maps: vehicles\\c gun turret\\shaders\\beam tendril):
+    evaluate OpenCE's exact 7-stage sotr formula via shield_bake (cool electric cyan-blue plasma tendrils, alpha=255,
+    FMT_565 + ONE x ONE additive); falls back to retail PC schi map[0].rgb * map[1].rgb if Xbox a50 is unavailable."""
+    hits = [t for t in m.find("bitm") if t.path.lower() == PC_SHADE_SHIELD_NOISE]
+    noise_img = decode(m, hits[0].node["bitmap data"][0]) if hits and hits[0].node["bitmap data"] else None
+    offset_img = _pc_shade_tendril_offset(m)
+    if noise_img is not None and offset_img is not None:
+        return shield_bake(img, noise_img, offset_img, PC_SHADE_TENDRIL_ROW)
+    src = np.asarray(img.convert("RGBA"), dtype=np.float64) / 255.0
+    h, w = src.shape[:2]
+    rgb = src[..., :3]
+    if noise_img is not None:
+        noise = np.asarray(noise_img.convert("RGBA"), dtype=np.float64) / 255.0
+        n_wrap = _shield_wrap(noise, h, w, 0.0, SHIELD_BAKE_MOMENT / 1.1)
+        rgb = rgb * n_wrap[..., :3]
+    out = np.empty(src.shape, dtype=np.float64)
+    out[..., :3] = np.clip(rgb, 0.0, 1.0) * 255.0
+    out[..., 3] = 255.0
+    return Image.fromarray(np.rint(out).astype(np.uint8), "RGBA")
+
+
+def apply_pc_tp_shield_mask_bake(img):
+    """PC-only bake for teleporter_shield_mask: preserve rounded black corners, restore rich OpenCE
+    emerald-teal portal glow across the interior without SRCALPHA squaring, and set alpha=255 (FMT_565)."""
+    src = np.asarray(img.convert("RGBA"), dtype=np.float64) / 255.0
+    g = src[..., 1]
+    a = src[..., 3]
+    corner = (g < 4.0 / 255.0) & (a < 4.0 / 255.0)
+    m = np.clip(a / 0.38, 0.0, 1.0)
+    vis = np.where(a >= 0.02, 1.0, 0.0)
+    r = (26.0 / 255.0) * (g ** 2.0) + (6.0 / 255.0) * m
+    gr = (235.0 / 255.0) * (g ** 0.78) + (42.0 / 255.0) * m * (0.65 + 0.35 * g)
+    b = (56.0 / 255.0) * (g ** 1.4) + (30.0 / 255.0) * m * (0.75 + 0.25 * g)
+    out = np.zeros(src.shape, dtype=np.float64)
+    out[..., 0] = np.where(corner, 0.0, r * vis)
+    out[..., 1] = np.where(corner, 0.0, gr * vis)
+    out[..., 2] = np.where(corner, 0.0, b * vis)
+    out[..., :3] = np.clip(out[..., :3], 0.0, 1.0) * 255.0
+    out[..., 3] = 255.0
+    return Image.fromarray(np.rint(out).astype(np.uint8), "RGBA")
+
+
+def apply_pc_tp_shield_dust_bake(img):
+    """PC-only bake for teleporter_shield_dust (sole user: teleporter_shield): high-contrast
+    emerald-cyan swirling plasma veins with black valleys (zero haze/corner bleed), alpha=255 (FMT_565)."""
+    src = np.asarray(img.convert("RGBA"), dtype=np.float64) / 255.0
+    lum = src[..., :3].mean(axis=-1)
+    v = np.clip((lum - 0.28) / 0.42, 0.0, 1.0) ** 1.55
+    out = np.empty(src.shape, dtype=np.float64)
+    out[..., 0] = np.clip((34.0 / 255.0) * v, 0.0, 1.0) * 255.0
+    out[..., 1] = np.clip((165.0 / 255.0) * v, 0.0, 1.0) * 255.0
+    out[..., 2] = np.clip((78.0 / 255.0) * v, 0.0, 1.0) * 255.0
+    out[..., 3] = 255.0
+    return Image.fromarray(np.rint(out).astype(np.uint8), "RGBA")
+
+
+def apply_pc_tp_cone_bake(m, img):
+    """PC-only bake for teleporter_dust (sole user: teleporter_cone): multiply vertical emerald
+    gradient by dual-offset base volumetric dust wisps, smooth top fade to pure black, scaled to
+    0.52x so two counter-rotating additive layers + |N.V| facing fade match OpenCE translucent mist."""
+    grad_img = img.convert("RGBA")
+    if grad_img.size != (64, 64):
+        grad_img = grad_img.resize((64, 64), Image.BICUBIC)
+    grad = np.asarray(grad_img, dtype=np.float64) / 255.0
+    h, w = grad.shape[:2]
+    rgb = grad[..., :3]
+    hits = [t for t in m.find("bitm") if t.path.lower() == PC_TP_VOL_DUST]
+    if hits and hits[0].node["bitmap data"]:
+        dust = np.asarray(decode(m, hits[0].node["bitmap data"][0]).convert("RGBA"), dtype=np.float64) / 255.0
+        d0 = _shield_wrap(dust, h, w, 0.13, 0.21)[..., :3].mean(axis=-1)
+        d1 = _shield_wrap(dust, h, w, 0.67, 0.53)[..., :3].mean(axis=-1)
+        d = 0.55 * d0 + 0.45 * d1
+        d_mean = float(d.mean())
+        if d_mean > 1.0e-4:
+            mod = np.clip(0.25 + 1.15 * (d / d_mean), 0.15, 1.65) ** 1.25
+            rgb = rgb * mod[..., None]
+    y = (np.arange(h, dtype=np.float64) + 0.5) / h
+    top_env = np.clip((y - 0.12) / 0.28, 0.0, 1.0) ** 1.3
+    rgb = rgb * top_env[:, None, None] * 0.38
+    out = np.empty(grad.shape, dtype=np.float64)
+    out[..., :3] = np.clip(rgb, 0.0, 1.0) * 255.0
+    out[..., 3] = 255.0
+    return Image.fromarray(np.rint(out).astype(np.uint8), "RGBA")
+
+
+def apply_pc_shield_bake(m, img):
+    """PC retail scex shields pre-tint their mask RGB and modulate with c_field_generator_dust.
+    Keep corners pure black for additive blending, add subtle dust veins, and set alpha = 255
+    so ONE x ONE / alpha-weighted additive draws at full campaign brightness (matching a50)."""
+    mask = np.asarray(img.convert("RGBA"), dtype=np.float64) / 255.0
+    rgb = mask[..., :3]
+    hits = [t for t in m.find("bitm") if t.path.lower() == PC_SHIELD_DUST]
+    if hits and hits[0].node["bitmap data"]:
+        dust = np.asarray(decode(m, hits[0].node["bitmap data"][0]).convert("RGBA"), dtype=np.float64) / 255.0
+        h, w = mask.shape[:2]
+        d0 = _shield_wrap(dust, h, w, 0.19, 0.27)[..., :3].mean(axis=-1)
+        d1 = _shield_wrap(dust, h, w, 0.61, 0.43)[..., :3].mean(axis=-1)
+        d = 0.5 * (d0 + d1)
+        d_mean = float(d.mean())
+        if d_mean > 1.0e-4:
+            mod = np.clip(0.80 + 0.25 * (d / d_mean), 0.75, 1.30)
+            rgb = rgb * mod[..., None]
+    out = np.empty(mask.shape, np.float64)
+    out[..., :3] = np.clip(rgb, 0.0, 1.0) * 255.0
+    out[..., 3] = 255.0
+    return Image.fromarray(np.rint(out).astype(np.uint8), "RGBA")
 
 
 def _vq_blocks(levels_px):
@@ -1920,10 +2109,10 @@ def choose(bm, bd, path, detail_slot=False):
     if usage == "detail map":
         return "detail", LIMIT["detail"]
     if btype == "sprites":
-        return "sprite", LIMIT["sprite"]
-    if path in HIRES512_BITMAPS:
+        return "sprite", (256 if (IS_PC and path == PC_CLOUD_FIRE) else LIMIT["sprite"])
+    if path in HIRES512_BITMAPS or _pc_terrain_hires512(path):
         return "default", HIRES512_SIDE
-    if path in HIRES_BITMAPS or path in HIRES_BY_MAP.get(MAP_ID, ()):
+    if path in HIRES_BITMAPS or path in HIRES_BY_MAP.get(MAP_ID, ()) or (IS_PC and path in PC_HIRES_BITMAPS):
         return "default", HIRES_TEXTURE_LIMIT
     if path.startswith("levels\\") and not detail_slot:   # a WORLD base map (BSP materials, the level's own device / scenery maps): 256 px, the Xbox's own pixels at 4x today's texels (docs/plans/WORLD_LOOK.md item 1, 2026-10-31); detail, env, ui, sky, sprite, lightmap are decided above
         return "default", WORLD_TEXTURE_LIMIT
@@ -1949,7 +2138,7 @@ def target_size(path, w, h, cat, limit):
     wide = WIDE_BITMAP_SIZES.get(path.lower())
     if wide:
         return wide
-    if path.lower() in HIRES512_BITMAPS:
+    if path.lower() in HIRES512_BITMAPS or _pc_terrain_hires512(path):
         return min(hero512_twin_side(w, h), limit), 0   # never upscaled
     if cat == "sky" and w != h:
         return rect_for(w, h, limit)
@@ -1957,6 +2146,10 @@ def target_size(path, w, h, cat, limit):
         return min(side_for(w, h, limit), PAL8_BITMAPS[path.lower()]), 0   # #405
     if path.lower() in SIDE_CAPS and MAP_ID not in SIDE_CAP_SKIP_MAPS.get(path.lower(), ()):
         return min(side_for(w, h, limit), SIDE_CAPS[path.lower()]), 0   # #141: the dropship beam's colour map, the jackal shield noise (not a10)
+    if IS_PC and path.lower() == PC_TP_CONE_DUST:
+        return 64, 0
+    if IS_PC and path.lower() == PC_SHADE_TENDRIL_MASK:
+        return 64, 0
     return side_for(w, h, limit), 0
 
 
@@ -1987,12 +2180,15 @@ def sky_dome_pictures(m):
     from types import SimpleNamespace
     import convert_bsp as cbsp   # lazy, as the vehicle path
     domes, others = set(), set()
-    for t in m.find("schi"):
-        s = SimpleNamespace(tag=t, cls=t.cls, path=str(t.path))
-        if cbsp.sky_dome_opaque(s):
-            domes.add(t.node["maps"][-1]["map"].tag.index)
-        else:
-            others.update(mp["map"].tag.index for mp in t.node["maps"] if mp["map"])
+    classes = ("schi", "scex") if getattr(m, "is_pc", False) else ("schi",)
+    for cls in classes:
+        for t in m.find(cls):
+            s = SimpleNamespace(tag=t, cls=t.cls, path=str(t.path))
+            maps = (t.node["maps 4 stage"] or t.node["maps 2 stage"]) if cls == "scex" else t.node["maps"]
+            if cbsp.sky_dome_opaque(s):
+                domes.add(maps[-1]["map"].tag.index)
+            else:
+                others.update(mp["map"].tag.index for mp in maps if mp["map"])
     return frozenset(domes - others)
 
 
@@ -2001,6 +2197,73 @@ def opaque_at_runtime(tag_index, cat, bi, veh, cc):
     return ((MAP_ID != "a10" or tag_index in RELIEF_FROM_BUMP or tag_index in CLEAN_BASES) and cat == "default" and bi == 0 and tag_index in OPAQUE_AT_RUNTIME and tag_index not in OPAQUE_EXCLUDE
             and not veh and cc is None and tag_index not in CC_COPIES and tag_index not in ALPHA_FROM_BUMP and tag_index not in TINT and tag_index not in REFLECT and tag_index not in WEAR
             and tag_index not in globals().get("EMBOSS_BUMP", ()))   # F-BEAUTY-BUMP (a10 / a50 branches): its relief is colour only, but the map keeps its decided format
+
+
+def pc_terrain_detail_table(m):
+    """PC-only: base bitmap tag index -> senv node for macro ground/cliff/rock/snow/ice terrain shaders.
+    Because MP runs VIDEO_PRESET_PERFORMANCE (detail_distance = 0, TEXCAP_SIDE = 128), baking a mip-safe
+    detail + subtle bump relief pass directly into the base map restores crisp terrain with 0 extra VRAM."""
+    out = {}
+    if not getattr(m, "is_pc", False):
+        return out
+    keys = ("ground", "grass", "snow", "sand", "cliff", "rock", "ice", "dirt", "beach", "canyon")
+    for t in m.find("senv"):
+        n = t.node
+        bm = n["base map"].tag if n["base map"] and n["base map"].tag else None
+        if bm is None or bm.index in out:
+            continue
+        p = (t.path + " " + bm.path).lower()
+        if not any(k in p for k in keys):
+            continue
+        if any(skip in p for skip in ("metal", "tubes", "decor_strip", "emblem", "flagstand", "base_roof")):
+            continue
+        if (n["primary detail map"] and n["primary detail map"].tag) or (n["secondary detail map"] and n["secondary detail map"].tag) or (n["bump map"] and n["bump map"].tag):
+            out[bm.index] = n
+    return out
+
+
+def _tile_detail(m, dep, target_hw, tiles):
+    """Decode a detail map and tile it `tiles x tiles` seamlessly across target_hw (H, W) as float32 0..1 RGB."""
+    if not dep or not dep.tag:
+        return None
+    bds = dep.tag.node["bitmap data"]
+    if not bds:
+        return None
+    dimg = decode(m, bds[0])
+    if dimg is None:
+        return None
+    th, tw = target_hw
+    cw = max(16, tw // tiles)
+    ch = max(16, th // tiles)
+    small = np.asarray(dimg.convert("RGB").resize((cw, ch), Image.BICUBIC), np.float32) / 255.0
+    yy = np.arange(th) % ch
+    xx = np.arange(tw) % cw
+    return small[yy[:, None], xx[None, :]]
+
+
+def apply_pc_terrain_detail_bake(m, img, senv_node):
+    """PC-only: preserve clean original Halo PC terrain base RGB (runtime detail layer 0 supplies
+    real tiled micro-detail) and add subtle Sobel height-bump relief where height maps exist."""
+    rgba = np.asarray(img.convert("RGBA"), np.float32) / 255.0
+    rgb = rgba[..., :3].copy()
+    alpha = rgba[..., 3:4]
+    h, w = rgb.shape[:2]
+    # Subtle Sobel relief from PC x8r8g8b8/a8r8g8b8 height bump maps
+    bump = senv_node["bump map"]
+    if bump and bump.tag and bump.tag.node["bitmap data"]:
+        bbd = bump.tag.node["bitmap data"][0]
+        if bbd["format"] in ("x8r8g8b8", "a8r8g8b8"):
+            bimg = decode(m, bbd)
+            if bimg is not None:
+                hf = np.asarray(bimg.convert("L").resize((w, h), Image.BILINEAR), np.float32) / 255.0
+                gy = np.roll(hf, -1, axis=0) - np.roll(hf, 1, axis=0)
+                gx = np.roll(hf, -1, axis=1) - np.roll(hf, 1, axis=1)
+                shade = np.clip(1.0 + (-gx * 0.55 - gy * 0.65) * 1.4, 0.72, 1.28)
+                rgb = np.clip(rgb * shade[..., None], 0.0, 1.0)
+    out = np.empty_like(rgba)
+    out[..., :3] = rgb
+    out[..., 3:4] = alpha
+    return Image.fromarray(np.rint(out * 255.0).clip(0, 255).astype(np.uint8), "RGBA")
 
 
 def convert_tag(m, tag, cc=None, twin=None, legacy=False):
@@ -2017,6 +2280,8 @@ def convert_tag(m, tag, cc=None, twin=None, legacy=False):
     for bi, bd in enumerate(bds):
         sub = {"w": bd["width"], "h": bd["height"], "format": bd["format"]}
         cat, limit = choose(node, bd, tag.path, tag.index in DETAIL_SLOT)
+        if IS_PC and tag.path.lower() == PC_CLOUD_FIRE and bi != 0:
+            limit = LIMIT["sprite"]   # Keep unused cloud fire[1] at 64 px to save ~20 KB VRAM
         if tag.index in ENV_CUBES and bi == 0 and bd["type"] == "cube map":
             cat, limit = "env", er.SPHERE_SIDE
         veh = VEHICLE.get(tag.index) if cat == "default" else None
@@ -2031,7 +2296,7 @@ def convert_tag(m, tag, cc=None, twin=None, legacy=False):
             continue
         if cat == "bump":
             w, h = bd["width"], bd["height"]
-            data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+            data = _bitmap_raw(m, bd)
             indices = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else np.frombuffer(data[:w*h], np.uint8).reshape(h, w)
             side = side_for(w, h, torch_bump.side(MAP_ID, tag.path) or BUMP_SIDE)   # F-TORCH-BUMP-B40: a listed map's live bumps at their own side
             normals = pvr_bump.normal_vectors(indices)
@@ -2073,6 +2338,16 @@ def convert_tag(m, tag, cc=None, twin=None, legacy=False):
             img = apply_windshield_sheen(m, img) if MAP_ID == "a10" else apply_windshield_fresnel(m, img)   # a10 frozen: sheen A; every other map: her fresnel (F-WARTHOG-GLASS-FRESNEL)
         if bi == 0 and tag.path.lower() in SHIELD_BAKES:   # #141: the generator shield and the dropship field, baked from the PC stage formula (every map)
             img = apply_shield_bake(m, img, SHIELD_BAKES[tag.path.lower()])
+        if IS_PC and bi == 0 and tag.path.lower() in PC_SHIELD_MASKS:
+            img = apply_pc_shield_bake(m, img)
+        if IS_PC and bi == 0 and tag.path.lower() == PC_TP_SHIELD_MASK:
+            img = apply_pc_tp_shield_mask_bake(img)
+        if IS_PC and bi == 0 and tag.path.lower() == PC_TP_SHIELD_DUST:
+            img = apply_pc_tp_shield_dust_bake(img)
+        if IS_PC and bi == 0 and tag.path.lower() == PC_TP_CONE_DUST:
+            img = apply_pc_tp_cone_bake(m, img)
+        if IS_PC and bi == 0 and tag.path.lower() == PC_SHADE_TENDRIL_MASK:
+            img = apply_pc_shade_tendril_bake(m, img)
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and legacy:   # F-BUMP-RELIEF-SET: the original bake of this base (the old key light, no campaign sampling), none where only the campaign pairs held it
@@ -2085,6 +2360,8 @@ def convert_tag(m, tag, cc=None, twin=None, legacy=False):
             sub["relief"] = RELIEF_FROM_BUMP[tag.index].path
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
             img = apply_cortana_scale(img)
+        if IS_PC and bi == 0 and cat == "default" and tag.index in PC_TERRAIN_DETAIL and cc is None and twin is None:
+            img = apply_pc_terrain_detail_bake(m, img, PC_TERRAIN_DETAIL[tag.index])
         if veh and bi == 0 and veh["bake"] is not None:
             img, sub["luma_before"], sub["luma_after"] = vehicle_bake(m, img, veh["bake"])
             sub["luma_before"], sub["luma_after"] = round(sub["luma_before"], 3), round(sub["luma_after"], 3)
@@ -2129,15 +2406,16 @@ def convert_tag(m, tag, cc=None, twin=None, legacy=False):
             grey_px = int(pack_pixels(np.array([[DETAIL_GREY, DETAIL_GREY, DETAIL_GREY, 0xFF]], np.uint8), FMT_565)[0])
         pack = pack_pixels_rounded if fmt == FMT_565 and bi == 0 and tag.index in RELIEF_FROM_BUMP else pack_pixels   # the relief is a smooth ramp: round to nearest, not truncate (a 565 truncation darkens every texel by half a step)
         px = [pack(np.asarray(l), fmt) for l in levels]
-        vq_ui = cat == "interface" and tag.path.lower().split(chr(92))[-1] in VQ_INTERFACE and side * (height or side) >= 64 * 64   # 32 px: codebook > raw
+        leaf = tag.path.lower().split(chr(92))[-1]
+        vq_ui = cat == "interface" and (leaf in VQ_INTERFACE or (IS_PC and leaf == "hud_ammo_alphas")) and side * (height or side) >= 64 * 64   # 32 px: codebook > raw
         env_vq = cat == "env" and ENV_VQ and tag.path.lower() not in ENV_RAW_PATHS
         use_vq = side * (height or side) >= 32 * 32 and (cat not in ("interface", "env") or vq_ui or env_vq) and tag.index not in GALLERY_RAW
         if env_vq and use_vq:   # the probe: the sphere's own 32 x 32 mip level, raw (a VQ sphere cannot be read back by src/env_probe.h)
             small = [l for l in levels if np.asarray(l).shape[0] == ENV_PROBE_SIDE]
             ENV_PROBES[tag.index] = twiddled_bytes(pack_pixels(np.asarray(small[0]), FMT_565)) if small else None
         flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
-        if tag.path.lower() in HIRES512_BITMAPS and side > 256:
-            flags |= F_KEEP512   # texcap.h: past TEXCAP_MAX_SIDE for this map only
+        if (tag.path.lower() in HIRES512_BITMAPS and side > 256) or (_pc_terrain_hires512(tag.path) and side > 256) or (IS_PC and tag.path.lower() in PC_TERRAIN_HIRES256 and side >= 256):
+            flags |= F_KEEP512   # texcap.h: past TEXCAP_MAX_SIDE (or PC terrain hires past Performance TEXCAP_SIDE)
         if pal8:
             fmt, blob = FMT_PAL8, pal8_encode(np.asarray(levels[0]).astype(np.uint8))
         elif use_vq:
@@ -2288,7 +2566,7 @@ def ripple_entry(m, tag):
     bd = tag.node["bitmap data"][0]
     w, h = bd["width"], bd["height"]
     if bd["format"] == "p8 bump":
-        data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+        data = _bitmap_raw(m, bd)
         indices = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else np.frombuffer(data[:w * h], np.uint8).reshape(h, w)
         normals = pvr_bump.normal_vectors(indices)
     else:   # a 32 bit bump (c10 `swamp waves bump`): the normal is in the colour, x r, y g, z b, each (c - 127.5) / 127.5
@@ -2639,6 +2917,8 @@ def main(argv):
     out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else ht.ROOT / "assets_build" / name   # --out: a scratch folder (byte compares)
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
+    global IS_PC
+    IS_PC = bool(getattr(m, "is_pc", False))
     global TINT_GAIN, TINT_SAT
     if "--tint-gain" in argv:
         TINT_GAIN = float(argv[argv.index("--tint-gain") + 1])
@@ -2658,6 +2938,10 @@ def main(argv):
     WEAR.update(wear_table(m))   # the low-frequency wear (Plan A)
     DETAIL_BAKE.clear()
     DETAIL_BAKE.update(detail_bake_table(m))   # F-CHIEF-DETAIL-BAKE: the Chief's and the hands' detail layers in their gameplay maps
+    PC_TERRAIN_DETAIL.clear()
+    if IS_PC:
+        PC_TERRAIN_DETAIL.update(pc_terrain_detail_table(m))
+        print(f"  {len(PC_TERRAIN_DETAIL)} PC terrain base maps get mip-safe detail/bump baking")
     if USE_IMPORT:
         check_texture_edits(m, name)
     ENV_CUBES.clear()

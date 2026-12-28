@@ -249,6 +249,21 @@ static void euler_axes(const float rot[3], float fwd[3], float up[3]) {
     up[2] = p.cos * r.cos;
 }
 
+/* Align a vehicle's orthonormal (forward, up) frame to an upward ground normal while keeping its heading yaw. */
+static void align_frame_to_normal(float fwd[3], float up[3], const float normal[3]) {
+    const shz_vec3_t raw = vget(normal);
+    const float len2 = shz_vec3_magnitude_sqr(raw);
+    if (!(len2 > 0.5f && len2 < 1.5f && normal[2] >= 0.5f)) return;
+    const shz_vec3_t nu = shz_vec3_normalize_safe(raw);
+    shz_vec3_t nf = shz_vec3_sub(vget(fwd), shz_vec3_scale(nu, shz_vec3_dot(vget(fwd), nu)));
+    if (shz_vec3_magnitude_sqr(nf) < 1.0e-6f) {
+        const shz_vec3_t ref = shz_fabsf(nu.x) < 0.9f ? shz_vec3_init(1.0f, 0.0f, 0.0f) : shz_vec3_init(0.0f, 1.0f, 0.0f);
+        nf = shz_vec3_cross(ref, nu);
+    }
+    vput(fwd, shz_vec3_normalize_safe(nf));
+    vput(up, nu);
+}
+
 /* ---------------------------------------------------------------------------------------------------------------------------------------------
  * ground adapter (spec D7 step 2, adaptation 3) */
 
@@ -1060,7 +1075,7 @@ static uint64_t select_awake(vehicles_t *vs, const vehicle_defs_t *defs) {   /* 
     return mask;
 }
 
-static void seat_tick(vehicles_t *vs, int vi);
+static void seat_tick(vehicles_t *vs, const vehicle_defs_t *defs, int vi);
 static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_world_t *world);
 static int fighter_ai_flown(const vehicle_defs_t *d, const vehicle_t *v);                                  /* CE fidelity F, at the end of the file */
 static void fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_world_t *world);
@@ -1089,7 +1104,7 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
                 continue;
             int run = (int)((awake >> i) & 1ull);
             int before = sim.traces;
-            seat_tick(vs, i);
+            seat_tick(vs, defs, i);
             if (pass == 1 && run && !v->at_rest && budget && *budget < VEHICLE_TICK_TRACES) { run = 0; vs->budget_skips++; }
             sound_slot = i;
             vehicle_tick(defs, v, ctl ? &ctl[i] : NULL, &sim, run);
@@ -1153,17 +1168,43 @@ static int drop_to_ground(const vehicle_defs_t *defs, const vehicle_world_t *wor
     vehicle_hit_t h;
     if (!world_trace(&sim, a, b, 0.0f, &h) || h.fraction >= 1.0f) return 0;
     float ground_z = shz_lerpf(a[2], b[2], h.fraction);
+    const shz_vec3_t hn = vget(h.normal);
+    const float hlen2 = shz_vec3_magnitude_sqr(hn);
+    const int valid_n = hlen2 > 0.5f && hlen2 < 1.5f && h.normal[2] >= 0.5f;
+    const float nz = valid_n ? shz_vec3_normalize_safe(hn).z : 1.0f;
+    const int sloped = valid_n && nz < 0.9995f;
+    if (sloped) align_frame_to_normal(v->forward, v->up, h.normal);
     shz_mat3x3_t F = frame_of(vget(v->forward), vget(v->up));
+    const shz_vec3_t up_axis = sloped ? vget(v->up) : shz_vec3_init(0.0f, 0.0f, 1.0f);
     float low = 1.0e9f;
     float bottom[VEHICLE_MAX_POINTS];
     for (unsigned i = 0; i < t->point_count; i++) {
         shz_vec3_t r = shz_mat3x3_transform_vec3(&F, shz_vec3_sub(vget(pts[i].position), vget(ph->com)));
-        bottom[i] = r.z - pts[i].radius;
+        bottom[i] = shz_vec3_dot(r, up_axis) - pts[i].radius;
         if (bottom[i] < low) low = bottom[i];
     }
     int lowest = 0;
     for (unsigned i = 0; i < t->point_count; i++) if (bottom[i] < low + 0.02f) lowest++;
-    v->com[2] = ground_z - low - ph->ground_depth / (float)(lowest > 0 ? lowest : 1);
+    const float eq_pen = ph->ground_depth / (float)(lowest > 0 ? lowest : 1);
+    const float d_target = -low - eq_pen;
+    v->com[2] = ground_z + (sloped ? d_target / nz : d_target);
+    if (sloped) {
+        /* Guard against convex ridges/bumps under support points on curved terrain (sloped spawns only). */
+        float max_pen = 0.0f;
+        for (unsigned i = 0; i < t->point_count; i++) {
+            if (bottom[i] >= low + 0.02f) continue;
+            shz_vec3_t wp = shz_vec3_add(vget(v->com), shz_mat3x3_transform_vec3(&F, shz_vec3_sub(vget(pts[i].position), vget(ph->com))));
+            const float span = pts[i].radius + 0.5f;
+            float pa[3] = { wp.x, wp.y, wp.z + span }, pb[3] = { wp.x, wp.y, wp.z - span };
+            vehicle_hit_t phit;
+            if (!world_trace(&sim, pa, pb, 0.0f, &phit) || phit.fraction >= 1.0f || phit.normal[2] < 0.5f) continue;
+            const shz_vec3_t pn = shz_vec3_normalize_safe(vget(phit.normal));
+            const float pt_gz = shz_lerpf(pa[2], pb[2], phit.fraction);
+            const float pen = pts[i].radius - (wp.z - pt_gz) * pn.z;
+            if (pen > max_pen) max_pen = pen;
+        }
+        if (max_pen > eq_pen + 0.02f) v->com[2] += (max_pen - eq_pen) / nz;
+    }
     dce_memset(v->vel, 0, 12); dce_memset(v->ang, 0, 12);
     v->at_rest = 1; v->stop_time = 0; v->ground_points = (uint8_t)lowest;
     return 1;
@@ -1263,6 +1304,8 @@ void vehicle_node_pose(const vehicle_defs_t *defs, const vehicle_t *v, vehicle_p
     out->steer_clip = out->speed_clip = -1;
     out->door_clip = out->door_prev_clip = -1; out->door_blend = 1.0f;
     out->aim_clip = -1;
+    out->fire_clip = -1;
+    out->fire_frame = 0.0f;
     shz_mat3x3_t F = frame_of(vget(v->forward), vget(v->up));
     /* object_compute_node_matrices: position * rotation * translation(-center_of_mass); the model origin is com - F * com_local */
     vput(out->origin, shz_vec3_sub(vget(v->com), shz_mat3x3_transform_vec3(&F, vget(ph->com))));
@@ -1633,6 +1676,15 @@ int vehicle_player_seat(const vehicle_t *v) {
     return -1;
 }
 
+static int vehicle_should_close_on_enter(const vehicle_defs_t *defs, const vehicle_t *v) {
+    if (v->door_state == VEH_DOOR_OPENING) return 1;
+    if (!defs || v->type >= defs->type_count) return 0;
+    const dcvh_type_t *t = &defs->types[v->type];
+    /* A freshly spawned fighter (Banshee) begins with its canopy open in bind pose (door_state == VEH_DOOR_IDLE);
+     * boarding its driver seat closes the canopy on first entry without altering vehicles that lack a closing clip (Warthog). */
+    return t->vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER && t->door_close != 0 && v->door_state != VEH_DOOR_CLOSING;
+}
+
 int vehicle_enter(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, int enter_ticks) {
     if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return 0;
     vehicle_t *v = &vs->v[vi];
@@ -1642,7 +1694,7 @@ int vehicle_enter(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, 
     if ((row->flags & DCVH_SEAT_GUNNER) && v->gunner >= 0) return 0;
     for (int i = 0; i < VEHICLE_MAX; i++) if (vehicle_player_seat(&vs->v[i]) >= 0) return 0;   /* one player body */
     v->rider[seat] = 1;
-    if (row->flags & DCVH_SEAT_DRIVER) { v->driver = 0; if (enter_ticks <= 0 && v->door_state == VEH_DOOR_OPENING) vehicle_door(vs, vi, 0); }   /* units.c :10424-10438 the end of the entering_seat clip closes the vehicle (unit_close); with a clip: seat_tick */
+    if (row->flags & DCVH_SEAT_DRIVER) { v->driver = 0; if (enter_ticks <= 0 && vehicle_should_close_on_enter(defs, v)) vehicle_door(vs, vi, 0); }   /* units.c :10424-10438 the end of the entering_seat clip closes the vehicle (unit_close); with a clip: seat_tick */
     if (row->flags & DCVH_SEAT_GUNNER) v->gunner = 0;
     if (enter_ticks < 0) enter_ticks = 0;
     if (enter_ticks > 255) enter_ticks = 255;
@@ -1677,12 +1729,12 @@ void vehicle_exit_finish(vehicles_t *vs, int vi) {
     vs->last_exit_tick = vs->tick;
 }
 
-static void seat_tick(vehicles_t *vs, int vi) {
+static void seat_tick(vehicles_t *vs, const vehicle_defs_t *defs, int vi) {
     vehicle_t *v = &vs->v[vi];
     if (v->seat_phase != VEHICLE_PHASE_ENTERING && v->seat_phase != VEHICLE_PHASE_EXITING) return;
     if (v->seat_ticks > 0) v->seat_ticks--;
     if (v->seat_ticks == 0) {
-        if (v->seat_phase == VEHICLE_PHASE_ENTERING && v->driver == 0 && v->door_state == VEH_DOOR_OPENING) vehicle_door(vs, vi, 0);   /* units.c :10424-10438 */
+        if (v->seat_phase == VEHICLE_PHASE_ENTERING && v->driver == 0 && vehicle_should_close_on_enter(defs, v)) vehicle_door(vs, vi, 0);   /* units.c :10424-10438 */
         v->seat_phase = v->seat_phase == VEHICLE_PHASE_ENTERING ? VEHICLE_PHASE_SEATED : VEHICLE_PHASE_EXIT_DONE;
     }
 }
@@ -2708,6 +2760,18 @@ static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
         dce_memset(v->ang, 0, 12);
         /* a floor (or the world's bottom): it stays */
         if (hit.normal[2] >= VEHICLE_WRECK_FLOOR_NZ || v->com[2] < VEHICLE_WORLD_BOTTOM) {
+            const float *use_n = hit.normal;
+            vehicle_hit_t phit;
+            float pto[3] = { v->com[0], v->com[1], v->com[2] - VEHICLE_WRECK_RADIUS };
+            if (hit.normal[2] >= VEHICLE_WRECK_FLOOR_NZ && w->trace(w->ctx, v->com, pto, 0.0f, &phit) &&
+                phit.fraction < 1.0f && phit.normal[2] >= VEHICLE_WRECK_FLOOR_NZ) {
+                const float fz = shz_lerpf(v->com[2], pto[2], shz_saturatef(phit.fraction));
+                const float min_z = fz + VEHICLE_WRECK_RADIUS / shz_fmaxf(phit.normal[2], VEHICLE_WRECK_FLOOR_NZ);
+                if (v->com[2] < min_z) v->com[2] = min_z;
+                use_n = phit.normal;
+            }
+            if (!(v->flags & VEH_F_DEAD) && use_n[2] >= VEHICLE_WRECK_FLOOR_NZ)
+                align_frame_to_normal(v->forward, v->up, use_n);
             dce_memset(v->vel, 0, 12);
             v->at_rest = 1;
             return;
@@ -2718,6 +2782,26 @@ static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
         if (into < 0.0f) vput(v->vel, shz_vec3_sub(vget(v->vel), shz_vec3_scale(n, into)));
         vput(v->com, shz_vec3_add(vget(v->com), shz_vec3_scale(n, 0.02f)));
         return;
+    }
+    /* Point-ray floor clamp: coll_trace's sphere bottom pole starts inside solid when a parked Banshee spawns at
+     * com.z = floor + 0.598 < floor + VEHICLE_WRECK_RADIUS (0.60) and returns MISS, letting it sink until the equator hits. */
+    if (w && w->trace) {
+        float pto[3] = { v->com[0], v->com[1], to[2] - VEHICLE_WRECK_RADIUS };
+        vehicle_hit_t phit;
+        if (w->trace(w->ctx, v->com, pto, 0.0f, &phit) && phit.fraction < 1.0f && phit.normal[2] >= VEHICLE_WRECK_FLOOR_NZ) {
+            const float fz = shz_lerpf(v->com[2], pto[2], shz_saturatef(phit.fraction));
+            const float target_z = fz + VEHICLE_WRECK_RADIUS / shz_fmaxf(phit.normal[2], VEHICLE_WRECK_FLOOR_NZ);
+            if (to[2] <= target_z) {
+                v->com[0] = to[0];
+                v->com[1] = to[1];
+                v->com[2] = target_z;
+                dce_memset(v->vel, 0, 12);
+                dce_memset(v->ang, 0, 12);
+                if (!(v->flags & VEH_F_DEAD)) align_frame_to_normal(v->forward, v->up, phit.normal);
+                v->at_rest = 1;
+                return;
+            }
+        }
     }
     dce_memcpy(v->com, to, 12);
     /* no floor under it at all: it stops at the world's bottom, as a hit there does */

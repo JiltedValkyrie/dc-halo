@@ -59,7 +59,7 @@ typedef struct {
     float radius, rot;       /* half-size wu, random yaw about the normal */
     float age, life, decay;  /* seconds; OpenCE fades intensity while remaining < decay_time */
     uint8_t live;
-    uint8_t blood;           /* 0 the plasma-burn scorch; 1 a body hit's blood splat (fx_blood_decal): rgb tints it, level.c draws it alpha blended */
+    uint8_t blood;           /* 0 the plasma-burn scorch; 1 a body hit's blood splat (fx_blood_decal): rgb tints it, level.c draws it alpha blended; 2 PC flamethrower char decal */
     uint8_t rgb[3];
 } fx_decal_t;
 
@@ -136,6 +136,8 @@ void fx_blood_spatter(fx_t *fx, const float pos[3], const float dir[3], const fl
                       unsigned trails, float trail_radius, float trail_speed, float trail_life);
 /* A blood splat on the structure: the same ring, cap, life and decay as fx_decal (one pool for every decal), tinted rgb 0..1. */
 void fx_blood_decal(fx_t *fx, const float pos[3], const float normal[3], float radius, const float rgb[3]);
+/* Halo CE PC flamethrower char decal (impact flame thrower char, life=100s, decay=20s, double multiply). */
+void fx_flame_decal_rot(fx_t *fx, const float pos[3], const float normal[3], float radius, float rot);
 
 /* bitmaps.pak tag of a sheet, and the sprite rectangle (u0, v0, u1, v1) of a variant inside it. */
 uint32_t fx_sheet_tag(unsigned sheet);

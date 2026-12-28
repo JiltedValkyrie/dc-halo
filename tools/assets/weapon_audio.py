@@ -27,6 +27,33 @@ BOOM_RATE = 11025
 BOOM_BLOCK = "boomskull"
 BOOM_TAG = 0xFFFF0473   # src/level.c BOOM_SKULL_TAG (the issue number in the low half): no tagindex row reaches it
 BOOM_MAPS = frozenset({"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"})   # build_map.CAMPAIGN (tests/test_weapon_audio_boom.py pins both)
+FLAME_FIRE_BLOCK, FLAME_PILOT_BLOCK = "wpnflame", "wpnpilot"
+FLAME_FIRE_RATE, FLAME_FIRE_SECONDS = 11025, 4.0   # 100% of FT_active energy is <= 5.5 kHz; 4.0s exceeds overheat (~3.6s) at 21.5 KB
+FLAME_PILOT_RATE = 8000                            # FT_idle DC-centered at 8 kHz: 18.3 dB AC SNR, 0.999 spec corr, 15.3 KB
+
+
+def flame_loops(m):
+    """Halo CE Retail PC Flamethrower looping sound attachments: (fire_ft loop tag, light_ft loop tag)."""
+    fire_tag = pilot_tag = None
+    for weapon in m.find("weap"):
+        if weapon.path.lower() != r"weapons\flamethrower\flamethrower":
+            continue
+        for att in weapon.node["attachments"]:
+            dep = att["type"]
+            if not dep or dep.cls != "lsnd":
+                continue
+            p = dep.path.lower()
+            if p == r"sound\sfx\weapons\flamethrower\fire_ft":
+                for track in dep.tag.node["tracks"]:
+                    if track["loop"]:
+                        fire_tag = track["loop"].tag.index
+                        break
+            elif p == r"sound\sfx\weapons\flamethrower\light_ft":
+                for track in dep.tag.node["tracks"]:
+                    if track["loop"]:
+                        pilot_tag = track["loop"].tag.index
+                        break
+    return fire_tag, pilot_tag
 
 
 def charge_loop(m):
@@ -59,16 +86,20 @@ def script_loops(m, name, charge):
     return tags
 
 
-def bake(name, tag, out_file):
+def bake(name, tag, out_file, max_rate=None, max_seconds=None, align_zero=False):
     cfg = ht.config()
     ffmpeg = cfg.get("FFMPEG") or shutil.which("ffmpeg")
     encoder = Path(cfg["KOS_BASE"]) / "utils/wav2adpcm/wav2adpcm.exe"
     if not encoder.exists():
         encoder = encoder.with_suffix("")
-    hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
+    import pc_map
+    if name in pc_map.PC_MP_MAPS:
+        hm = HaloMap.from_pc(pc_map.resolve_pc_maps_dir() / f"{name}.map")
+    else:
+        hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
     sound = next(s for s in hm.sounds() if s["index"] == tag)
     with tempfile.TemporaryDirectory(prefix="halowpn_") as tmp:
-        baked = ab.bake_loop(sound, ffmpeg, encoder, Path(tmp), hm.data)
+        baked = ab.bake_loop(sound, ffmpeg, encoder, Path(tmp), hm, max_rate=max_rate, align_zero=align_zero, max_seconds=max_seconds)
     if not baked:
         raise ValueError(f"{name}: loop {tag} has no playable source")
     out_file.write_bytes(baked["data"])
@@ -97,6 +128,8 @@ def bake_boom_skull(out_file):
 
 
 def build(name):
+    import pc_map
+    is_pc = name in pc_map.PC_MP_MAPS
     base = ab.ROOT / "assets_build" / name
     out = base / "sfx"
     out.mkdir(parents=True, exist_ok=True)
@@ -104,9 +137,19 @@ def build(name):
     tag = charge_loop(m)
     blocks = []
     if tag is not None:
-        entry = bake(name, tag, out / "weapon_charge.bin")
+        entry = bake(name, tag, out / "weapon_charge.bin", align_zero=is_pc)
         blocks = [dict(name="wpncharge", bsps=None, entries=[entry])]
         print(f"{name}: charge loop {entry['size']} bytes, {entry['rate']} Hz")
+    if is_pc:
+        fire_tag, pilot_tag = flame_loops(m)
+        if fire_tag is not None:
+            entry = bake(name, fire_tag, out / "weapon_flame.bin", max_rate=FLAME_FIRE_RATE, max_seconds=FLAME_FIRE_SECONDS, align_zero=True)
+            blocks.append(dict(name=FLAME_FIRE_BLOCK, bsps=None, entries=[entry]))
+            print(f"{name}: flame fire loop {entry['size']} bytes, {entry['rate']} Hz")
+        if pilot_tag is not None:
+            entry = bake(name, pilot_tag, out / "weapon_pilot.bin", max_rate=FLAME_PILOT_RATE, align_zero=True)
+            blocks.append(dict(name=FLAME_PILOT_BLOCK, bsps=None, entries=[entry]))
+            print(f"{name}: flame pilot loop {entry['size']} bytes, {entry['rate']} Hz")
     scripted = script_loops(m, name, tag)
     if len(scripted) > 1:   # src/level.c keeps one scripted sfx loop; one PC-side file (tools/assets/build_map.py SFX_PC_ONLY)
         raise ValueError(f"{name}: {len(scripted)} scripted sfx loops, the runtime keeps one")

@@ -112,9 +112,17 @@ def bump_normals(m, tag, size, morton_unswizzle, scale=1.0, map_id=None):
     (LANCZOS resize, tile_normals for scale != 1)."""
     bd = tag.node["bitmap data"][0]
     w, h = bd["width"], bd["height"]
-    data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
-    idx = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else np.frombuffer(data[:w * h], np.uint8).reshape(h, w)
-    n = pvr_bump.normal_vectors(idx)
+    data = m.bitmap_bytes(bd) if hasattr(m, "bitmap_bytes") else m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+    if bd["format"] == "p8 bump":
+        idx = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else np.frombuffer(data[:w * h], np.uint8).reshape(h, w)
+        n = pvr_bump.normal_vectors(idx)
+    else:
+        from convert_bitmaps import decode_raw
+        img = decode_raw(m, bd)
+        if img is None:
+            raise ValueError(f"unsupported bump format {bd['format']} for {tag.path}")
+        rgb = np.asarray(img.convert("RGB"), dtype=np.float32) / 127.5 - 1.0
+        n = rgb / np.maximum(np.linalg.norm(rgb, axis=-1, keepdims=True), 1e-6)
     if campaign(map_id):
         return scaled_normals(n, size, scale)
     if abs(scale - 1.0) > 1e-6:

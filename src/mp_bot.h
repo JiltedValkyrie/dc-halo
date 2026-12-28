@@ -51,7 +51,11 @@
 #define MP_BOT_PAD_LADDER 2u         /* a walk link whose pad has this bit is a ladder */
 #define MP_BOT_REACH_Z 1.0f          /* a route node is reached only this near in height (wu) */
 #define MP_BOT_CLIMB_TICKS 180       /* #227 CLIMB (b8, Lead): 6 s on one ladder link with no arrival: the route is dropped and planned again (HYPOTHESIS) */
+#if defined(WPN_PC_KINDS) && WPN_PC_KINDS >= 2
+#define MP_BOT_ITEM_BITS 128         /* Halo PC maps: MP_ITEMS_MAX (112) + MP_BOT_FLIP_ROWS (16) = 128 (four words); vanilla stays 96 */
+#else
 #define MP_BOT_ITEM_BITS 96          /* items_done covers w->item[0..95], three words: MP_ITEMS_MAX (mp_items.h, 72) must fit (level.c _Static_assert) */
+#endif
 #define MP_BOT_GRENADE_MIN_WU 6.0f   /* grenade throws between these (HYPOTHESIS) */
 #define MP_BOT_GRENADE_MAX_WU 18.0f
 #define MP_BOT_GRENADE_TICKS 180     /* one throw every 6 s at most (HYPOTHESIS) */

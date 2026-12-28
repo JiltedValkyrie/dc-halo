@@ -242,6 +242,9 @@ void hud_quad(const hud_draw_t *d, float w, float h, float x[4], float y[4]) {
     } else {
         hud_calculate_point(d->corner, d->placement->x, d->placement->y, &px, &py);
         sx *= d->placement->sx; sy *= d->placement->sy;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (d->placement->mp_flags & 4) { sx *= 0.5f; sy *= 0.5f; }   /* _hud_use_high_resolution_scale_bit (PC 2x meters/backgrounds) */
+#endif
         if (d->corner < HUD_ANCHOR_CENTER) { sx *= hud_size; sy *= hud_size; }   /* HUD SIZE: a corner piece; a digit (has_point) has it in d->scale (draw_numbers) */
     }
     if (d->diameter > 0.0f) w = h = d->diameter;

@@ -999,6 +999,10 @@ def pack_weapon(tag, path, kind, triggers, reg, ammo_rounds=None):
         if ammo_rounds is not None:
             ammo_rounds[ammo_eq] = (kind, ammo_n)
     ticks, sounds = fp_slots(w)
+    if not w["first person animations"] and mag is not None and "reloading effect" in mag.f and mag["reloading effect"]:
+        rel_eff = mag["reloading effect"]
+        if rel_eff.tag:
+            sounds[0] = effect_sound(rel_eff)
     trig = list(w["triggers"])
     first = len(triggers)
     tinfo = []
@@ -1155,7 +1159,7 @@ def vehicle_weapon_records(m, triggers, reg):
         if afp:
             row, finfo = ai_fire_record(afp.tag, afp.tag, "", None)
         else:
-            row, finfo = struct.pack(AIFIRE, NONE, NO_DEF, 0, 0, 0, 0, 0, *([0.0] * 52), 0xFF), None
+            row, finfo = struct.pack(AIFIRE, NONE, NO_DEF, 0, 0, 0, 0, 0, *([0.0] * 52), 0xFF, 0, 0, 0), None
         vfire.append(row)
         info["index"] = len(ORDER) + k
         info["firing"] = finfo
@@ -1704,13 +1708,13 @@ class Tints:
 DROPPED_HELD_WEAPONS = {"weapons\\flamethrower\\flamethrower"}
 
 
-def held_model_of(weap, hand):
+def held_model_of(weap, hand, allow_pc=False):
     """The third person model tag of the weapon a variant holds in its hand marker (u16, 0xFFFF none): the model the runtime draws at the
     hand for a weapon that is no weapons.bin kind (the energy sword, the flamethrower, a grunt's fuel rod gun; a kind's model is its
     weapon record's model_tag). An integrated weapon (hand "": hunter, sentinel) holds nothing."""
     if not weap or not hand or not weap.tag.node["model"]:
         return 0xFFFF
-    if weap.tag.path in DROPPED_HELD_WEAPONS:   # the flamethrower is not baked (convert_models.DROPPED_MODELS, 2026-11-18): its carriers hold nothing
+    if not allow_pc and weap.tag.path in DROPPED_HELD_WEAPONS:   # the flamethrower is not baked on Xbox maps (convert_models.DROPPED_MODELS)
         return 0xFFFF
     model = weap.tag.node["model"].tag.index
     if not 0 < model < 0xFFFF:
@@ -1766,7 +1770,7 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
         if len(label) >= 24 or len(hand) >= 32:
             raise ValueError("label or hand marker too long")
         ai_trigger = ai_trigger_index(weap, kind_first, ai_first, triggers, tinfo, reg)
-        held = held_model_of(weap, hand)
+        held = held_model_of(weap, hand, allow_pc=getattr(m, "is_pc", False))
         body = bodies.info_of(a["unit"])
         variant_tag = m.tags[tag_index]
         ai_row, ai_info = ai_fire_record(variant_tag, firing.tag if firing else variant_tag, a["unit"].tag.path if a["unit"] else "", body)
@@ -1867,7 +1871,10 @@ def item_records(m, weapon_tags, ammo_rounds):
     scn = m.by_id[m.scenario_id].node
     items = {}
     mp_weapons, mp_equipment = mp_item_objects(m)   # MULTIPLAYER: after the palettes (empty lists in a solo scenario)
-    for dep in [entry["name"] for entry in scn["weapon palette"]] + mp_weapons:
+    # On Halo PC MP maps (e.g. icefields), weapon palette may list a stock weapon whose model is shared by an MP override in netgame equipment.
+    mp_models = {idx(d.tag.node["model"]) for d in mp_weapons + mp_equipment if d}
+    pal_weapons = [e["name"] for e in scn["weapon palette"] if e["name"] and not (enum(scn, "type") == SCENARIO_MULTIPLAYER and idx(e["name"].tag.node["model"]) in mp_models)]
+    for dep in pal_weapons + mp_weapons:
         if not dep:
             continue
         w = dep.tag.node
@@ -1898,7 +1905,7 @@ def item_records(m, weapon_tags, ammo_rounds):
         else:
             row = (ITEM_POWERUP, 0xFF, 0xFF, powerup, 0, message)
         items[idx(e["model"])] = (idx(e["model"]), dep.tag.index, *row)
-    objects = {e["name"].tag.index for e in list(scn["weapon palette"]) + list(scn["equipment palette"]) if e["name"]} | {d.tag.index for d in mp_weapons + mp_equipment}
+    objects = {d.tag.index for d in pal_weapons + mp_weapons + mp_equipment if d} | {e["name"].tag.index for e in list(scn["equipment palette"]) if e["name"]}
     if len(items) != len(objects):   # a palette may list one object twice (a30: the AR and its ammo)
         raise ValueError("two palette objects share a model: pickups are matched by model tag")
     rows = [struct.pack(ITEM, *items[k]) for k in sorted(items)]

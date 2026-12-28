@@ -18,14 +18,19 @@ import mp_spartan_f  # noqa: E402
 import mp_xfar  # noqa: E402
 
 
+PC_XFAR_MAPS = frozenset(("dangercanyon", "deathisland", "gephyrophobia", "icefields", "infinity", "timberland"))
+
+
 def main(argv):
     name = argv[argv.index("--map") + 1]
     undo = mp_cc.patch_models(convert_models)   # F15.c team colours (Option B): the cyborg's armour mask in the vertex pad byte (mp_cc.py)
     mp_cut.patch_models(convert_models, name)   # the scenery of the maps in mp_cut.CUTS, cut
     convert_models.XFAR_MP_TREES = True   # 11-04 order: no cross-quads in a match; a far tree / plant is the XFAR QEM cut in models_x.pak (convert_models.xfar_mp_tree)
+    convert_models.XFAR_MP_PC = name in PC_XFAR_MAPS
     try:
         convert_models.main(argv)
     finally:
+        convert_models.XFAR_MP_PC = False
         convert_models.XFAR_MP_TREES = False
         undo()
     mp_spartan_f.add_row(name)

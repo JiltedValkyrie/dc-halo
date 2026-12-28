@@ -20,8 +20,8 @@ typedef struct {
 #else
 #define MP_WEAPON_OFF_BYTES 0
 #endif
-_Static_assert(sizeof(weapon_t) == 500 + sizeof(weapon_slot_t) * WPN_H2_KINDS + MP_WEAPON_OFF_BYTES, "human weapon state budget (a slot more for each Halo 2 kind, and the left hand's gun)");
-_Static_assert(sizeof(mp_weapon_t) == 508 + sizeof(weapon_slot_t) * WPN_H2_KINDS + MP_WEAPON_OFF_BYTES, "human inventory/control budget");
+_Static_assert(sizeof(weapon_t) == 500 + sizeof(weapon_slot_t) * (WPN_H2_KINDS + WPN_PC_KINDS) + MP_WEAPON_OFF_BYTES, "human weapon state budget (a slot more for each Halo 2/PC kind, and the left hand's gun)");
+_Static_assert(sizeof(mp_weapon_t) == 508 + sizeof(weapon_slot_t) * (WPN_H2_KINDS + WPN_PC_KINDS) + MP_WEAPON_OFF_BYTES, "human inventory/control budget");
 enum { MP_WEAPON_MELEE_BEGIN = 1 << 16, MP_WEAPON_MELEE_HIT = 1 << 17, MP_WEAPON_MELEE_SOUND = 1 << 18, MP_WEAPON_LEFT_FIRE = 1 << 19 /* #530: the left gun fired this tick */ };
 
 /* Retain inventory identities when the local host swaps/picks up weapons.

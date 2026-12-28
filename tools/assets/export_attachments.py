@@ -71,7 +71,7 @@ OWNER_PROJECTILE = 5
 # Each tag adds its generators to every BSP's .att (resident RAM; attachments.json "bytes_tables") and its live particles to the pool.
 PROJECTILE_EMITTERS = ("vehicles\\wraith\\wraith mortar", "weapons\\rocket launcher\\rocket", "weapons\\frag grenade\\frag grenade",
                        "weapons\\plasma grenade\\plasma grenade", "weapons\\plasma rifle\\charged bolt", "weapons\\fuel rod gun\\fuel rod",
-                       "vehicles\\banshee\\banshee fuel rod")
+                       "vehicles\\banshee\\banshee fuel rod", "vehicles\\banshee\\mp_banshee fuel rod")
 # The light volume (mgs2 widget) of a projectile is FX_LIGHT_ROWS = 2 point rows in the points table (src/fx.h). Row 0 holds count, offset from marker,
 # length, radius hither / yon, the radius, offset and colour exponents, the brightness exponent, the near / far fade distances and the perpendicular
 # brightness. Row 1 holds the parallel brightness and the colour hither and yon (a, r, g, b). The template row names row 0 in its pl_row field.

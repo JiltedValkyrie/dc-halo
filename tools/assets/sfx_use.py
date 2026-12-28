@@ -61,7 +61,7 @@ KIND_MATERIALS = {   # actor_kinds.py GP_* kind -> the material(s) actor_materia
 ALL_UNITS = frozenset().union(*KIND_MATERIALS.values())
 
 
-def read_weapons(path):
+def read_weapons(path, exact_tail=False):
     """(projectile response_index rows, responses [(default, potential, detonation)], melee hit sounds[33]) of a weapons.bin."""
     data = Path(path).read_bytes()
     if data[:4] != b"DCWP":
@@ -75,7 +75,7 @@ def read_weapons(path):
     projectiles = []
     for i in range(pc):
         row = struct.unpack_from(PROJECTILE, data, p_off + i * psize)
-        projectiles.append(list(row[-36:-3]))   # response_index u8[33]
+        projectiles.append(list(row[-33:] if exact_tail else row[-36:-3]))   # PC maps: 3x pad yields 0 items; vanilla keeps legacy slice
     responses = [struct.unpack_from(RESPONSE, data, r_off + i * rsize)[-3:] for i in range(rc)]
     player_kinds = wc - struct.unpack_from("<H", data, 80)[0]   # a multiplayer file's melee block has a record per Halo 2 kind too (mp_h2_weapons.py), before the material table
     melee = list(struct.unpack_from("<33I", data, melee_off + player_kinds * MELEE_SIZE)) if melee_off else [NONE] * RESPONSES
@@ -260,9 +260,13 @@ def kind_skip_mask(name, root=ROOT):
 
 
 def analyse(name, root=ROOT):
+    import pc_map
+    is_pc = name in pc_map.PC_MP_MAPS
     base = root / "assets_build" / name
-    projectiles, responses, melee = read_weapons(base / "weapons.bin")
+    projectiles, responses, melee = read_weapons(base / "weapons.bin", exact_tail=is_pc)
     world, hulls, water = map_materials(base)
+    if is_pc and WATER in world:
+        water = True
     units, paths = unit_materials(base)
     kept_response_mats = {STONE} | world | units | hulls | ({WATER} if water else set())
     kept_melee_mats = world | units | body_materials(base)

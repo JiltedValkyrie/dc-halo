@@ -106,9 +106,22 @@ def read_cube(m, bd):
     if w != h:
         raise EnvError("non square cube faces")
     stride = face_stride(w, bd["mipmap count"], fmt)
-    if stride * 6 != bd["pixel data size"]:
+    data = m.bitmap_bytes(bd) if hasattr(m, "bitmap_bytes") else m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+    if getattr(m, "is_pc", False) and stride * 6 != bd["pixel data size"]:
+        # Halo PC stores cubemap faces without Xbox 128 B alignment padding (either packed per-face or mip-major).
+        base_sz = _mip_bytes(w, h, fmt)
+        if base_sz * 6 <= len(data) and bd["pixel data size"] % 6 == 0:
+            raw_stride = bd["pixel data size"] // 6
+            # Check mip-major vs face-major: compute tight mip chain sum.
+            tight = sum(_mip_bytes(max(1, w >> ml), max(1, h >> ml), fmt) for ml in range(max(1, bd["mipmap count"])))
+            if tight == raw_stride:
+                stride = raw_stride
+            else:
+                stride = base_sz
+        else:
+            raise EnvError(f"cube data {bd['pixel data size']} B is not 6 faces of {stride} B")
+    elif stride * 6 != bd["pixel data size"]:
         raise EnvError(f"cube data {bd['pixel data size']} B is not 6 faces of {stride} B")
-    data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
     faces = []
     for f in range(6):
         raw = data[f * stride:f * stride + _mip_bytes(w, h, fmt)]
@@ -846,6 +859,11 @@ def senv_r565_on():
     return os.environ.get("DCE_SENV_R565") == "1"
 
 
+def _shader_is_pc(shader):
+    tag = getattr(shader, "tag", None) or shader
+    return bool(getattr(getattr(tag, "m", None), "is_pc", False))
+
+
 def reflection_cube_source(shader, cls=None, r565=False):
     """A shader's readable reflection cube. `shader` may be a tag dependency or a tag itself. r565: the Forerunner interiors cube (SENV_R565_CUBES) is readable too."""
     if not shader or (cls is not None and getattr(shader, "cls", None) != cls):
@@ -883,7 +901,7 @@ def vehicle_env_source(shader):
 
 def world_env_source(shader):
     """An senv bumped-cube shader source. OpenCE environment reflection is only this shader family."""
-    src = reflection_cube_source(shader, "senv", senv_r565_on())
+    src = reflection_cube_source(shader, "senv", senv_r565_on() or _shader_is_pc(shader))
     if not src:
         return None
     n, cube = src
@@ -1233,7 +1251,15 @@ def reflection_mask(m, soso):
     if key not in _MASKS:
         import convert_bitmaps as cbm
         img = cbm.decode(m, mp.tag.node["bitmap data"][0])
-        _MASKS[key] = None if img is None else np.asarray(img)[..., 0].copy()
+        if img is None:
+            _MASKS[key] = None
+        else:
+            arr = np.asarray(img)
+            # Halo CE PC fp_plasmacannon_multipurpose[0] (a4r4g4b4) stores its reflection mask in alpha with RGB=0.
+            if getattr(m, "is_pc", False) and arr.ndim == 3 and arr.shape[2] == 4 and arr[..., :3].max() == 0:
+                _MASKS[key] = arr[..., 3].copy()
+            else:
+                _MASKS[key] = arr[..., 0].copy()
     return _MASKS[key]
 
 

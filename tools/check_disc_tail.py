@@ -21,11 +21,13 @@ GUARDED_SUFFIXES[".dcc"] = "collision.c coll_load: discio_route.h makes its fope
 GUARDED_SUFFIXES[".dcb"] = "level.c load_bsp (and the FIREFIGHT arena probe): discio_route.h makes its fopen disc_fopen"
 GUARDED["tags.pak"] = "assets.c asset_pak_open: discio_route.h makes its fopen disc_fopen"
 GUARDED["spartan_f.bin"] = "level.c mp_female_load: discio_route.h makes its fopen disc_fopen"
+GUARDED["ambient.bin"] = "ambient.c ambient_load: discio_route.h makes its fopen disc_fopen"
 GUARDED_SUFFIXES[".dco"] = "level.c load_bsp: discio_route.h makes its fopen disc_fopen"
 GUARDED_PATTERNS = (("mpnav*.bin", "level.c mp_level_read: discio_route.h makes its fopen disc_fopen"),
                     ("lang_*.bin", "lang.c (menu / HUD / level tables): discio_route.h makes its fopen disc_fopen"),
                     ("ja_*.pak", "font.c read_pak / font_pak_size (the Japanese pause page fonts, lang.c lang_pause_pak): discio_route.h makes its fopen disc_fopen"))
 READERS = {   # the files that must keep reading through the guard: "route" = includes discio_route.h, "direct" = calls disc_fopen and has no bare fopen
+    "src/ambient.c": "route",
     "src/assets.c": "route",
     "src/collision.c": "route",
     "src/font.c": "route",

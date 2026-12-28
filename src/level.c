@@ -107,6 +107,14 @@ static uint32_t bloom_argb(const float rgb[3], float level);
 #include "torch_c_palette.h"   /* F-TORCH-C: the one palette ramp (NORMAL MAPS multi-pass) */
 #include "sky_depth.h"
 #include "ocean_water.h"   /* F-OCEAN-GALLERY: declarations only; the code is compiled into the OCEAN_GALLERY MP image alone */
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "pc_water.h"
+#endif
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "pc_rwarthog.h"
+#include "pc_flame.h"
+#include "pc_fuelrod.h"
+#endif
 #include "dcmd_fit.h"
 #include "weapon.h"
 #include "fx.h"
@@ -141,6 +149,9 @@ static float needle_decal_radius(unsigned def, const float pos[3]);
 static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /* 1: the scorch may land (BSP, not a hull, door panel or scenery: src/scorch_probe.h; below) */
 static void anim_bad_clip_row(int anim, uint32_t offset, uint32_t blob_size);
 static void fx_blast(const float pos[3], const float into[3], float radius);   /* a blast's fireball and its scorch, fitted to the structure under it (below) */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static void pc_banshee_rod_blast(const float pos[3], const float into[3]);
+#endif
 static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fall state, cleared at a level start and a revert (below) */
 #include "vehcoll.h"
 #include "dialogue.h"
@@ -466,6 +477,27 @@ static uint32_t *pfog_data;          /* the .dcf (pfog_set points into it) */
 static planarfog_frame_t pfog_frame;
 #define PLANAR_FOG_ENABLED 0   /* 2026-10-25: no planar fog in any mode (see the gate in render_world's fog block) */
 static int pfog_on, pfog_mode;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static uint8_t pc_geph_pfog;
+#if WPN_PC_KINDS == 2
+static uint8_t pc_map_active;
+static uint32_t pc_tp_shield_shader = UINT32_MAX;
+static int pc_tp_dust_tex = -1;
+int level_map_is_pc(void) { return pc_map_active != 0; }
+#else
+int level_map_is_pc(void) { return 0; }
+#endif
+#if OCEAN_GALLERY
+static uint32_t pc_ice_shader[4] = { UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX };
+static uint32_t pc_timb_wf_shader = UINT32_MAX, pc_timb_stream_shader = UINT32_MAX;
+static uint32_t pc_timb_mist_tag;
+static uint8_t pc_ice_active, pc_flow_kind;
+static pc_ice_params_t pc_ice_cur;
+static float pc_ice_sun[3];
+static pc_waterfall_frame_t pc_wf_frame;
+static pc_stream_frame_t pc_st_frame;
+#endif
+#endif
 /* The models in the fog (OpenCE fogs them in the model shader, rasterizer_xbox_models.c:689-705): the opaque model pass queues each one drawn whole
  * that the fog can reach, with its pose (Dreamcast budget: PFOG_MODEL_MAX nearest, PFOG_SKIN_SLOTS posed), for draw_planar_fog's second pass. */
 #define PFOG_MODEL_MAX 24
@@ -694,7 +726,7 @@ static unsigned blip_size_of(uint32_t model_tag) {
     return 0;
 }
 
-typedef struct { int record, mag, mag_max, overheated; float heat; } vehicle_hud_t;
+typedef struct { int record, mag, mag_max, reserve, overheated, reloading; float heat; } vehicle_hud_t;
 static int vehicle_gun_hud(int vi, vehicle_hud_t *out);   /* the player's gunner seat: the vehicle weapon's HUD state (defined with the vehicle guns) */
 static int hud_trigger, hud_throw;   /* held fire / grenade controls for the HUD crosshair states (OpenCE unit control flags) */
 /* OpenCE aim (aim.c): zoom, aim assist target, look acceleration and autocenter state. docs/archive/feature/HUD.md */
@@ -1223,6 +1255,20 @@ static uint32_t flow_materials;   /* how many materials of this BSP are flowing 
 static inline const bsp_world_env *flow_row(uint32_t material) {
     return world_env && (world_env[material].flags & (WATER_ROW | FLOW_ROW)) ? &world_env[material] : NULL;
 }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_PC_KINDS == 2
+#define PC_TERRAIN_DETAIL_FAR 18.0f
+#define PC_DETAIL_VERTEX_BUDGET 3500u
+static inline int pc_terrain_detail_layer(uint32_t mat) {
+    if (!level_map_is_pc() || !detail_layers || !materials || mat >= counts[0])
+        return 0;
+    if (materials[mat].kind != 0 || flow_row(mat))
+        return 0;
+    const bsp_detail_layer *d = &detail_layers[mat * 2u];
+    return d->tag != DETAIL_NONE && !(d->func & DETAIL_LAYER_BUMP) && (d->func & DETAIL_LAYER_FUNC_MASK) <= DETAIL_FUNC_MUL;
+}
+#else
+static inline int pc_terrain_detail_layer(uint32_t mat) { (void)mat; return 0; }
+#endif
 /* DCBS v7 texture animation (texanim.h, tools/assets/texanim.py bsp_table; CE fidelity Phase C): @128 offset, @132 record count, 80 B records each
  * naming its material. bsp_texanim_of: per material the record index, TEXANIM_NONE none (NULL: no table). bsp_texanim_xf: this frame's transform per
  * record, evaluated once a list by texanim_clock (a BSP has no render animation, rasterizer_xbox_environment.c:3184, so no object values and no fade). */
@@ -1735,6 +1781,7 @@ static uint8_t mp_lift_in, mp_lift_cue;                                   /* the
 #define MP_FAR_CLIP 400.0f   /* #85: a match's far clip where the fog is not solid (map.h map_far_clip_open); DEPARTURE: OpenCE 1024 wu, here the bake's own 400 cap (export_map_info.py) */
 #define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (b3 item 2), 100 % since F-MP-DRAW-100 (2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
+static uint32_t pc_rwarthog_type_mask;   /* R0-V01: bit ti = vehicle_defs.types[ti] is rwarthog (cached before asset_tag_names_drop) */
 static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule);   /* who may enter: units.c:2993 */
 static uint8_t mp_level_carrier_seats(int p);   /* #577: the seats a Halo 2 flag or ball carrier may not take (vehicle_entrant_t.refused) */
 static int mp_level_in_seat(int p, int *stowed);   /* #577: player p is seated; *stowed: a driver or gunner seat (flag or ball put away) */
@@ -2475,8 +2522,20 @@ static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot 
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) return;   /* a match guest: no shake (docs/CONTROLS.md WEAPON SHAKE), as its melee path */
 #endif
+#if WPN_PC_KINDS == 2
+    if (kind == WPN_PC_FUELROD) {
+        static const rumble_shake_t frg_fire_shake = {
+            .seconds = PC_FRG_FIRE_SHAKE_S,
+            .translation = PC_FRG_FIRE_SHAKE_TRANS,
+            .rotation = PC_FRG_FIRE_SHAKE_ROT,
+            .falloff = OBJFUNC_TRANSITION_LINEAR,
+        };
+        cec_start_shake(&ce_cam, &frg_fire_shake, WS_SELF_SCALE, (int32_t)gameplay.tick);
+        return;
+    }
+#endif
 #if WPN_H2_FULL
-    if (kind >= WPN_CE_TYPES && weapon_h2_cam_loaded()) { h2_camera_fire(kind, secondary); return; }   /* #582: a Halo 2 gun's own kick */
+    if (kind >= WPN_CE_TYPES && kind < WPN_BASE_TYPES && weapon_h2_cam_loaded()) { h2_camera_fire(kind, secondary); return; }   /* #582: a Halo 2 gun's own kick */
     kind = weapon_h2_standin(kind);   /* #572: a Halo 2 kind shakes as its stand-in Halo CE gun (its kind is no row of ws_def); the sword has none */
     if (kind >= WPN_CE_TYPES) return;
 #endif
@@ -4845,7 +4904,11 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         pak_texture *e = &entries[entry];
         uint32_t baked = e->size;
 #if DCE_MULTIPLAYER
-        const unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);
+        unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);
+#if WPN_PC_KINDS == 2
+        if (!gallery_on && level_map_is_pc() && scope == TEXCAP_SCOPE_LANDSCAPE && (e->flags & TEXCAP_F_KEEP512))
+            side_limit = TEXCAP_KEEP512_SIDE;
+#endif
 #else
         const unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);   /* the gallery: every map at its baked size */
 #endif
@@ -6197,7 +6260,8 @@ static int load_assets(const char *name) {
                 const int screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;   /* F-BUMP-REMOVE: the only bump layer left */
                 bump_screens |= screen;
 #endif
-                const int skipped = (d->func & DETAIL_LAYER_STRUCTURE) && !detail_structure_grain;
+                const int pc_det_keep = (l == 0) && pc_terrain_detail_layer(i);
+                const int skipped = (d->func & DETAIL_LAYER_STRUCTURE) && !detail_structure_grain && !pc_det_keep;
                 detail_world_live |= d->tag != DETAIL_NONE && !skipped;
                 const int unusable = d->tag == DETAIL_NONE || skipped || (bump_layer && !screen)
                     || (d->func & DETAIL_LAYER_FUNC_MASK) > DETAIL_FUNC_MUL;
@@ -6455,6 +6519,57 @@ static int load_assets(const char *name) {
             }
         }
     }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_geph_pfog = (uint8_t)(mp_mode && !strcmp(name, "gephyrophobia"));
+#if WPN_PC_KINDS == 2
+    pc_map_active = (uint8_t)(mp_mode && (
+        !strcmp(name, "timberland") || !strcmp(name, "icefields") ||
+        !strcmp(name, "deathisland") || !strcmp(name, "dangercanyon") ||
+        !strcmp(name, "gephyrophobia") || !strcmp(name, "infinity")));
+    pc_tp_shield_shader = UINT32_MAX;
+    pc_tp_dust_tex = -1;
+    if (pc_map_active) {
+        for (uint32_t i = 0; i < entry_count; i++) {
+            const char *bn = asset_tag_name(entries[i].tag);
+            if (bn && !strcmp(bn, "scenery\\teleporter_shield\\bitmaps\\teleporter_shield_dust")) {
+                pc_tp_dust_tex = (int)i;
+                break;
+            }
+        }
+        if (pc_tp_dust_tex >= 0) {
+            for (uint32_t i = 0; i < counts[0]; i++) {
+                const char *sh = asset_tag_name(materials[i].shader);
+                if (sh && !strcmp(sh, "scenery\\teleporter_shield\\shaders\\teleporter_shield")) {
+                    pc_tp_shield_shader = materials[i].shader;
+                    break;
+                }
+            }
+        }
+    }
+#endif
+#if OCEAN_GALLERY
+    for (int k = 0; k < 4; k++) pc_ice_shader[k] = UINT32_MAX;
+    pc_timb_wf_shader = pc_timb_stream_shader = UINT32_MAX;
+    pc_ice_active = pc_flow_kind = 0;
+    if (mp_mode && !strcmp(name, "icefields")) {
+        for (uint32_t i = 0; i < counts[0]; i++) {
+            const char *sh = asset_tag_name(materials[i].shader);
+            if (!sh) continue;
+            if (!strcmp(sh, "levels\\test\\icefields\\shaders\\icefields_ground_ice")) pc_ice_shader[0] = materials[i].shader;
+            else if (!strcmp(sh, "levels\\test\\icefields\\shaders\\icefields_ground_ice_patches")) pc_ice_shader[1] = materials[i].shader;
+            else if (!strcmp(sh, "levels\\test\\icefields\\shaders\\icefields_ice_caves")) pc_ice_shader[2] = materials[i].shader;
+            else if (!strcmp(sh, "levels\\test\\icefields\\shaders\\icefields_ground")) pc_ice_shader[3] = materials[i].shader;
+        }
+    } else if (mp_mode && !strcmp(name, "timberland")) {
+        for (uint32_t i = 0; i < counts[0]; i++) {
+            const char *sh = asset_tag_name(materials[i].shader);
+            if (!sh) continue;
+            if (!strcmp(sh, "levels\\test\\timberland\\shaders\\timberland_waterfall")) pc_timb_wf_shader = materials[i].shader;
+            else if (!strcmp(sh, "levels\\test\\timberland\\shaders\\timberland_stream")) pc_timb_stream_shader = materials[i].shader;
+        }
+    }
+#endif
+#endif
     loading_hold_text_sheet();   /* F121: the loading screens keep their stage line while the textures fill the pool (32 KB, released before the fit pass) */
     tex_async_stop(); tex_ram_end();   /* #596: one disc reader: none in play while a load reads; the entries' RAM copies go with them */
     loading_textures = 1;
@@ -6478,7 +6593,7 @@ static int load_assets(const char *name) {
     for (uint32_t i = 0; material_detail_texture && i < counts[0]; i++)   /* detail layers: uploaded now, not when first seen */
         for (int l = 0; l < 2; l++) {
             const int bump = (detail_layers[i * 2 + l].func & DETAIL_LAYER_BUMP) != 0;
-            if ((bump ? bump_far : detail_far) <= 0.0f && !(l == 0 && flow_row(i))) continue;   /* a flowing material's picture is not a DETAIL DISTANCE layer */
+            if ((bump ? bump_far : detail_far) <= 0.0f && !(l == 0 && (flow_row(i) || pc_terrain_detail_layer(i)))) continue;   /* a flowing material's picture is not a DETAIL DISTANCE layer */
             int entry = material_detail_texture[i][l];
             if (entry < 0 || textures[entry].tried) continue;
 #if DCE_MULTIPLAYER
@@ -6816,6 +6931,20 @@ static void unload_bsp(void) {
     objlight_free(&light_grid);
     lamp_bake_drop();
     free(pfog_data); pfog_data = NULL; dce_memset(&pfog_set, 0, sizeof(pfog_set)); pfog_on = 0;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_geph_pfog = 0;
+#if WPN_PC_KINDS == 2
+    pc_map_active = 0;
+    pc_tp_shield_shader = UINT32_MAX;
+    pc_tp_dust_tex = -1;
+#endif
+#if OCEAN_GALLERY
+    for (int k = 0; k < 4; k++) pc_ice_shader[k] = UINT32_MAX;
+    pc_timb_wf_shader = pc_timb_stream_shader = UINT32_MAX;
+    pc_timb_mist_tag = 0;
+    pc_ice_active = pc_flow_kind = 0;
+#endif
+#endif
     free(water_data); water_data = NULL; dce_memset(&water_set, 0, sizeof(water_set));
     dynlight_free(&dyn_set);
     chunkvis_free(&chunk_vis);
@@ -7080,6 +7209,85 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
         walk_open[ci] = 0;
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_PC_KINDS == 2
+/* Sound iterative BFS worklist for open-air PC portal graphs (fixes portal_walk DFS bounding-box
+ * hull pruning that dropped center clusters on timberland / gephyrophobia / icefields / deathisland). */
+LEVEL_HOT
+static void portal_walk_bfs(int home, const uint8_t *pvs_set) {
+    static const float screen[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
+    uint8_t q[256], in_q[256];
+    uint32_t qh = 0, qt = 0;
+    if (home < 0 || home >= (int)counts[1] || home >= 256)
+        return;
+    dce_memset(in_q, 0, sizeof(in_q));
+    dce_memcpy(cluster_rect[home], screen, sizeof(float) * 4);
+    has_rect[home] = 1;
+    q[qt++ & 255u] = (uint8_t)home;
+    in_q[home] = 1;
+    while (qh != qt) {
+        int ci = q[qh++ & 255u];
+        in_q[ci] = 0;
+        if (++portal_walks > PORTAL_WALK_MAX) {
+            portal_incomplete = 1;
+            for (uint32_t c = 0; c < counts[1] && c < 256; c++)
+                if (pvs_set[c]) walk_open[c] = 1;
+            return;
+        }
+        const float r[4] = { cluster_rect[ci][0], cluster_rect[ci][1], cluster_rect[ci][2], cluster_rect[ci][3] };
+        shz_xmtrx_load_3x4(&view_mat);
+        for (uint32_t li = portal_adj_start[ci]; li < portal_adj_start[ci + 1]; li++) {
+            const bsp_portal *pt = &portals[portal_adj_items[li]];
+            int other = pt->front == ci ? pt->back : pt->front;
+            if (other < 0 || other >= (int)counts[1] || other >= 256 || !pvs_set[other] || pt->first_vert + pt->vert_count > counts[6])
+                continue;
+            float pq[16][3], pr[4], nr[4];
+            int n = pt->vert_count > 16 ? 16 : (int)pt->vert_count;
+            for (int k = 0; k < n; k++) {
+                const float *v = &portal_verts[(pt->first_vert + k) * 3];
+                shz_vec3_t t = shz_xmtrx_transform_point3(shz_vec3_init(v[0], v[1], v[2]));
+                pq[k][0] = t.x; pq[k][1] = t.y; pq[k][2] = t.z;
+            }
+            if (pt->vert_count >= 3 && pt->vert_count <= 16) {
+                int behind = 1;
+                for (int k = 0; k < n; k++)
+                    if (pq[k][2] >= 0.0f) { behind = 0; break; }
+                if (behind) continue;
+            }
+            if (pt->vert_count < 3) {
+                nr[0] = -1.0f; nr[1] = -1.0f; nr[2] = 1.0f; nr[3] = 1.0f;
+            } else if (pt->vert_count > 16 || !screen_rect((const float (*)[3])pq, n, pr)) {
+                dce_memcpy(nr, r, sizeof(nr));
+            } else {
+                nr[0] = shz_fmaxf(pr[0], r[0]);
+                nr[1] = shz_fmaxf(pr[1], r[1]);
+                nr[2] = shz_fminf(pr[2], r[2]);
+                nr[3] = shz_fminf(pr[3], r[3]);
+                if (nr[0] >= nr[2] || nr[1] >= nr[3])
+                    continue;
+            }
+            if (door_gates_portal(portal_adj_items[li])) continue;
+            float *cr = cluster_rect[other];
+            int widened = 0;
+            if (!has_rect[other]) {
+                dce_memcpy(cr, nr, sizeof(float) * 4);
+                has_rect[other] = 1;
+                widened = 1;
+            } else {
+                const float eps = 1e-5f;
+                if (nr[0] < cr[0] - eps) { cr[0] = nr[0]; widened = 1; }
+                if (nr[1] < cr[1] - eps) { cr[1] = nr[1]; widened = 1; }
+                if (nr[2] > cr[2] + eps) { cr[2] = nr[2]; widened = 1; }
+                if (nr[3] > cr[3] + eps) { cr[3] = nr[3]; widened = 1; }
+            }
+            if (widened && !in_q[other]) {
+                q[qt++ & 255u] = (uint8_t)other;
+                in_q[other] = 1;
+            }
+        }
+    }
+}
+#endif
+
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
 /* Once a second, test images only: why the portal rectangles narrow the view or not, and what each cull took out. */
 #define PORTAL_DIAG_ROWS 600u
@@ -7188,8 +7396,14 @@ static void compute_visibility(void) {
         dce_memset(walk_skipped, 0, sizeof(walk_skipped));
         portal_walks = 0;
         portal_incomplete = 0;
-        if (leaf_clusters)
-            portal_walk(home, screen, 0, pvs_set);
+        if (leaf_clusters) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_PC_KINDS == 2
+            if (level_map_is_pc())
+                portal_walk_bfs(home, pvs_set);
+            else
+#endif
+                portal_walk(home, screen, 0, pvs_set);
+        }
         for (uint32_t c = 0; !leaf_clusters && c < counts[1]; c++) {
             int inside = 1;
             for (int k = 0; k < 3 && inside; k++)
@@ -7701,9 +7915,18 @@ static inline __attribute__((always_inline)) void xform_world_env_chunk(const bs
         shz_vec3_t wp = shz_vec3_init(src[i].x, src[i].y, src[i].z);
         shz_vec3_t p = shz_xmtrx_transform_point3(wp);
         shz_vec3_t eye = shz_vec3_sub(shz_vec3_init(cam[0], cam[1], cam[2]), wp);
-        env_vertex_t ev = env_vertex(world_oct_normal(src[i].lu, src[i].lv), eye, axes, &world_env_shade, 255);
+        const shz_vec3_t wn = world_oct_normal(src[i].lu, src[i].lv);
+        env_vertex_t ev = env_vertex(wn, eye, axes, &world_env_shade, 255);
         const float keep = 1.0f - detail_fade_at(world_env_fade, shz_sqrtf(shz_vec3_dot(p, p)));   /* REFLECTION DISTANCE fade */
         ev.r *= keep; ev.g *= keep; ev.b *= keep;
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (pc_ice_active && keep > 0.0f) {
+            const float wna[3] = { wn.x, wn.y, wn.z }, ea[3] = { eye.x, eye.y, eye.z };
+            float sr, sg, sb;
+            pc_ice_spec_glint(&pc_ice_cur, wna, ea, pc_ice_sun, keep, &sr, &sg, &sb);
+            ev.r = shz_saturatef(ev.r + sr); ev.g = shz_saturatef(ev.g + sg); ev.b = shz_saturatef(ev.b + sb);
+        }
+#endif
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
         xf_out[i] = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);
         o[3] = ev.u; o[4] = ev.v; o[5] = ev.r; o[6] = ev.g; o[7] = ev.b;
@@ -7733,7 +7956,8 @@ static inline __attribute__((always_inline)) void xform_world_matcap_chunk(const
         SHZ_PREFETCH(&src[i + 2]);
         float *o = &xf[i * XF_STRIDE];
         shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
-        shz_vec3_t n = shz_xmtrx_transform_vec3(world_oct_normal(src[i].lu, src[i].lv));   /* a rotation: still unit */
+        const shz_vec3_t wn = world_oct_normal(src[i].lu, src[i].lv);
+        shz_vec3_t n = shz_xmtrx_transform_vec3(wn);   /* a rotation: still unit */
         matcap_vertex_t mv = matcap_vertex(n, p, sample ? world : NULL, &world_env_shade, 255);
         float keep = 1.0f - detail_fade_at(world_env_fade, mv.len);   /* REFLECTION DISTANCE fade */
         if (fog && keep > 0.0f)
@@ -7746,6 +7970,15 @@ static inline __attribute__((always_inline)) void xform_world_matcap_chunk(const
         } else {
             r = mv.r * mr * keep; g = mv.g * mg * keep; b = mv.b * mb * keep;
         }
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (pc_ice_active && keep > 0.0f) {
+            const float wna[3] = { wn.x, wn.y, wn.z };
+            const float ea[3] = { cam[0] - src[i].x, cam[1] - src[i].y, cam[2] - src[i].z };
+            float sr, sg, sb;
+            pc_ice_spec_glint(&pc_ice_cur, wna, ea, pc_ice_sun, 1.4f * keep, &sr, &sg, &sb);
+            r = shz_saturatef(r + sr); g = shz_saturatef(g + sg); b = shz_saturatef(b + sb);
+        }
+#endif
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
         xf_out[i] = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz) | (r + g + b > 0.004f ? 0 : OUT_DARK);
         o[3] = mv.u; o[4] = mv.v; o[5] = r; o[6] = g; o[7] = b;
@@ -8170,6 +8403,10 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
 /* Squared reach of the detail pass (draw_detail's far_sq): a chunk beyond it is never detail-drawn, so it is not kept. */
 static inline float detail_pool_sq(void) {
     float f = shz_fmaxf(detail_far, bump_far);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_PC_KINDS == 2
+    if (level_map_is_pc() && f < PC_TERRAIN_DETAIL_FAR)
+        f = PC_TERRAIN_DETAIL_FAR;
+#endif
 #if TORCH_BUMP
     if (torch_bump_map) f = shz_fmaxf(f, TORCH_BUMP_MUZZLE_MAX);   /* the largest muzzle pool (sniper radius 3 + pad), not this frame's reach: the pool is read before the frame's muzzle note */
 #endif
@@ -9125,6 +9362,15 @@ static void draw_chunk(const bsp_chunk *c) {
             float *o = &xf[i * XF_STRIDE];
             o[3] = src[i].u + surf_u;
             o[4] = src[i].v + surf_v;
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            if (pc_flow_kind == 1) {
+                const float pos[3] = { src[i].x, src[i].y, src[i].z };
+                pc_waterfall_baked_tint(&pc_wf_frame, 1, pos, src[i].argb, brightness, &o[5], &xf_argb[i]);
+            } else if (pc_flow_kind == 2) {
+                const float pos[3] = { src[i].x, src[i].y, src[i].z };
+                pc_stream_baked_tint_layer(&pc_st_frame, 1, pos, src[i].argb, brightness, &o[5], &xf_argb[i]);
+            }
+#endif
         }
     } else {
         frame_transforms += c->vertex_count;
@@ -9172,8 +9418,18 @@ static void draw_chunk(const bsp_chunk *c) {
         }
         if (srow)   /* surf layer A: the slide goes on the uv (draw_list set it) */
             for (uint32_t i = 0; i < c->vertex_count; i++) {
-                xf[i * XF_STRIDE + 3] += surf_u;
-                xf[i * XF_STRIDE + 4] += surf_v;
+                float *o = &xf[i * XF_STRIDE];
+                o[3] += surf_u;
+                o[4] += surf_v;
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+                if (pc_flow_kind == 1) {
+                    const float pos[3] = { src[i].x, src[i].y, src[i].z };
+                    pc_waterfall_baked_tint(&pc_wf_frame, 0, pos, src[i].argb, brightness, &o[5], &xf_argb[i]);
+                } else if (pc_flow_kind == 2) {
+                    const float pos[3] = { src[i].x, src[i].y, src[i].z };
+                    pc_stream_baked_tint(&pc_st_frame, pos, src[i].argb, brightness, &o[5], &xf_argb[i]);
+                }
+#endif
             }
         if (bsp_texanim_of && bsp_texanim_of[c->material] != TEXANIM_NONE) {   /* texture animation (texanim.h): this frame's uv transform, both lists */
             const texanim_xf_t *t = &bsp_texanim_xf[bsp_texanim_of[c->material]];
@@ -9825,6 +10081,10 @@ typedef struct {
     uint32_t lock_light;        /* #380: bit per shader (the first 32): a door's lock light strip (`obj-light lock`, a map-less soso whose self-illumination is the door's change colour A): drawn flat, self-lit */
     uint32_t beam_far;          /* #408: bit per shader (the first 32): a light beam (BEAM_FAR_SHADERS): the part is drawn out to xfar_reach whatever OBJECT DISTANCE says */
     uint32_t add_glow;          /* #141: bit per shader (the first 32): an OpenCE 'add' glow (ADD_GLOW_SHADERS) drawn ONE x ONE and unlit white */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    uint32_t pc_tp_shield;      /* PC MP teleporter_shield shaders (gentle grazing edge fade + ONE x ONE glow) */
+    uint32_t pc_tp_cone;        /* PC MP teleporter_cone shaders (full |N.V| volumetric edge fade + ONE x ONE glow) */
+#endif
     uint32_t screen_open;       /* #255: of those, the a10 bridge main screen pane (SCREEN_GLASS_OPEN_SHADER): its inside level is SCREEN_GLASS_INSIDE, not SCREEN_FEATHER_FLOOR */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t chief;              /* characters\\cyborg\\cyborg: Performance cutscenes use the far mesh only past 12 wu */
@@ -10873,7 +11133,7 @@ static void trim_scene_textures(void) {
         for (uint32_t j = 0; !keep && material_texture && j < counts[0]; j++)   /* KEEP ACROSS BSP: between the BSPs (unload_bsp done) only the models keep theirs */
             keep = material_texture[j] == (int)i ||
                    (material_detail_texture &&
-                    ((material_detail_texture[j][0] == (int)i && (((detail_layers[j*2].func & DETAIL_LAYER_BUMP) ? bump_far : detail_far) > 0.0f || flow_row(j))) ||
+                    ((material_detail_texture[j][0] == (int)i && (((detail_layers[j*2].func & DETAIL_LAYER_BUMP) ? bump_far : detail_far) > 0.0f || flow_row(j) || pc_terrain_detail_layer(j))) ||
                      (material_detail_texture[j][1] == (int)i && ((detail_layers[j*2+1].func & DETAIL_LAYER_BUMP) ? bump_far : detail_far) > 0.0f)));
         for (uint32_t j = 0; !keep && !cinema_mode && j < model_count; j++)
             for (unsigned k = 0; !keep && k < models[j].shaders; k++)
@@ -11106,7 +11366,7 @@ static void stance_throw_load(model_t *m, const graph_t *g, const void *stance, 
 #if WPN_H2_KINDS
     static const char h2_class[WPN_H2_KINDS][3] = { "ar", "hp", "ar", "sg", "sr", "pr", "ne", "pp",
                                                     "ar", "rl", "sr", "" };
-    if (k >= WPN_CE_TYPES && k < WPN_TYPES) {
+    if (k >= WPN_CE_TYPES && k < WPN_BASE_TYPES) {
         label = h2_class[k - WPN_CE_TYPES];
         len = 2;
     }
@@ -11176,7 +11436,7 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
         /* #560: a Halo 2 gun's label ('SMG ', 'MAG ', 'BR  ') has no row in the Halo CE bodies' class table: a match body holding one stood in no class (it read as a pistol) and an
          * online throw found no throw clip. Each takes the class of the Halo CE gun it stands in for (DEPARTURE: the Halo 2 bodies' own classes are not ported); the sword stands unarmed. */
         static const char h2_class[WPN_H2_KINDS][3] = { "ar", "hp", "ar", "sg", "sr", "pr", "ne", "pp", "ar", "rl", "sr", "" };
-        const int h2 = k >= WPN_CE_TYPES && k < WPN_TYPES;
+        const int h2 = k >= WPN_CE_TYPES && k < WPN_BASE_TYPES;
         if (anim_stance_find_air(stance, size, h2 ? h2_class[k - WPN_CE_TYPES] : d ? d->label : "", h2 ? 2 : d ? sizeof(d->label) : 0, &idle, &move, &air) < 0) continue;
 #else
         if (anim_stance_find_air(stance, size, d ? d->label : "", d ? sizeof(d->label) : 0, &idle, &move, &air) < 0) continue;
@@ -11736,10 +11996,31 @@ static int load_model(model_t *m, const model_row_t *row) {
     m->has_env = m->has_sheen = m->has_glass = 0;
     m->screen_glass = m->screen_open = m->add_glow = m->lock_light = 0;
     m->beam_far = 0;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    m->pc_tp_shield = m->pc_tp_cone = 0;
+#endif
     for (unsigned i = 0; i < m->shaders && i < 32; i++) {
         if (m->kind[i] == 2 && shader_add_glow(m, i)) m->add_glow |= 1u << i;   /* #141 */
         if (m->kind[i] == 2 && shader_beam_far(m, i)) m->beam_far |= 1u << i;   /* #408 */
         if (m->kind[i] == 0 && m->tex[i] < 0 && shader_lock_light_name(m, i)) m->lock_light |= 1u << i;   /* #380 */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (m->kind[i] == 2) {
+            uint32_t stag;
+            dce_memcpy(&stag, m->data + m->off[4] + i * 16, 4);
+            const char *sname = asset_tag_name(stag);
+            if (sname) {
+                if (pc_tp_dust_tex >= 0 && !strcmp(sname, "scenery\\teleporter_shield\\shaders\\teleporter_shield")) {
+                    m->add_glow |= 1u << i;
+                    m->pc_tp_shield |= 1u << i;
+                } else if (pc_tp_dust_tex >= 0 && !strcmp(sname, "scenery\\teleporter_base\\shaders\\teleporter_cone")) {
+                    m->add_glow |= 1u << i;
+                    m->pc_tp_cone |= 1u << i;
+                } else if (!strcmp(sname, "vehicles\\c gun turret\\shaders\\beam tendril")) {
+                    m->add_glow |= 1u << i;
+                }
+            }
+        }
+#endif
     }
     for (unsigned i = 0; m->env && i < m->shaders; i++)
         if (m->env[i].glass) {   /* glass: its own passes (draw_glass_part); the matcap colour reads the map's RAM copy, loaded now */
@@ -11825,6 +12106,10 @@ static int spoils_held_alt(unsigned kind) {
         [WPN_PLASMA_PISTOL] = { WPN_PISTOL, WPN_PLASMA_RIFLE, WPN_RIFLE }, [WPN_PLASMA_RIFLE] = { WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PISTOL },
         [WPN_SNIPER] = { WPN_RIFLE, WPN_PLASMA_RIFLE, WPN_PISTOL }, [WPN_SHOTGUN] = { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL },
         [WPN_ROCKET] = { WPN_PLASMA_RIFLE, WPN_RIFLE, WPN_PISTOL }, [WPN_NEEDLER] = { WPN_PLASMA_PISTOL, WPN_PISTOL, WPN_PLASMA_RIFLE },
+#if WPN_PC_KINDS
+        [WPN_PC_FLAMETHROWER] = { WPN_SHOTGUN, WPN_RIFLE, WPN_PISTOL },
+        [WPN_PC_FUELROD] = { WPN_ROCKET, WPN_PLASMA_RIFLE, WPN_PISTOL },
+#endif
     };
     for (unsigned i = 0; i < 3; i++) if (held_models[alt[kind][i]] >= 0) return held_models[alt[kind][i]];
     return -1;
@@ -13906,9 +14191,55 @@ static vehcoll_t vehicle_coll;   /* VEHICLES B: the ship hulls (vehcoll.pak / ve
 static uint8_t actor_vehicle[GP_MAX_ACTORS];   /* vehicle_riders_frame: vehicles.v[] slot + 1 the AI rider of this actor slot sits in, 0 on foot (OBJECT DISTANCE: the crew follows its vehicle's reach) */
 static float vehicle_accum;
 static int16_t vehicle_model[VEHICLE_TYPES_MAX];                                   /* models[] index per palette type, -1: not loaded in this BSP */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static int16_t pc_vehicle_fire_clip[VEHICLE_TYPES_MAX];
+static int16_t pc_vehicle_raise_clip[VEHICLE_TYPES_MAX];
+static int16_t pc_vehicle_hover_clip[VEHICLE_TYPES_MAX];
+static float pc_vehicle_fire_frame[VEHICLE_MAX];
+static uint32_t pc_vehicle_fire_serial[VEHICLE_MAX];
+static void pc_vehicle_fire_reset(void) {
+    for (int i = 0; i < VEHICLE_TYPES_MAX; i++) {
+        pc_vehicle_fire_clip[i] = -2;
+        pc_vehicle_raise_clip[i] = -2;
+        pc_vehicle_hover_clip[i] = -2;
+    }
+    for (int i = 0; i < VEHICLE_MAX; i++) { pc_vehicle_fire_frame[i] = -1.0f; pc_vehicle_fire_serial[i] = 0u; }
+}
+static int pc_vehicle_clip_find(int16_t cache[VEHICLE_TYPES_MAX], unsigned type, const char *name) {
+    if (type >= VEHICLE_TYPES_MAX) return -1;
+    if (cache[type] != -2) return cache[type];
+    if (vehicle_model[type] < 0) return -1;
+    const model_t *m = &models[vehicle_model[type]];
+    if (!m->graph || !anim_set_ok(&m->graph->set)) return -1;
+    cache[type] = (int16_t)anim_find(&m->graph->set, name);
+    return cache[type];
+}
+static int pc_vehicle_fire_clip_of(unsigned type) { return pc_vehicle_clip_find(pc_vehicle_fire_clip, type, "stand fixed gt fire-1"); }
+static int pc_vehicle_raise_clip_of(unsigned type) { return pc_vehicle_clip_find(pc_vehicle_raise_clip, type, "stand fixed raise"); }
+static int pc_vehicle_hover_clip_of(unsigned type) { return pc_vehicle_clip_find(pc_vehicle_hover_clip, type, "stand fixed hover"); }
+static void pc_turret_power_tick(int steps) {
+    if (steps <= 0) return;
+    const float fsteps = (float)steps;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        vehicle_t *v = &vehicles.v[vi];
+        if (!v->created || v->type >= vehicle_defs.type_count) continue;
+        const dcvh_type_t *t = &vehicle_defs.types[v->type];
+        if (t->vehicle_type != DCVH_VEHICLE_TURRET) continue;
+        const int occupied = (v->driver >= 0 || v->gunner >= 0 || v->rider[0] != 0) && !(v->flags & VEH_F_DEAD);
+        const float target = occupied ? 1.0f : 0.0f;
+        const float up_rate = t->powered_seat_up > 0.0f ? (1.0f / (t->powered_seat_up * 30.0f)) : 1.0f;
+        const float down_rate = t->powered_seat_down > 0.0f ? (1.0f / (t->powered_seat_down * 30.0f)) : 1.0f;
+        float sp = v->seat_power[0];
+        if (sp < target) { sp += up_rate * fsteps; if (sp > target) sp = target; }
+        else if (sp > target) { sp -= down_rate * fsteps; if (sp < target) sp = target; }
+        v->seat_power[0] = shz_clampf(sp, 0.0f, 1.0f);
+    }
+}
+#endif
 static vehicle_seat_draw_t vehicle_seat_draw[VEHICLE_TYPES_MAX][VEHICLE_SEATS_DRAWN];
 /* Every seat marker's node (vehicle_markers_setup; vehicle_seat_marker holds bind[node] * marker), so vehicle_seat_world can ride the POSED node (the turret) as the player's seat does */
 static uint16_t vehicle_seat_node[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];
+static uint16_t vehicle_cam_node[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];
 static int vehicle_bsp = -1;
 static int vehicle_preview;       /* vehicle_preview.flag next to vehicles.bin on the disc: a dev image only, see vehicles_reconcile */
 static int vehicle_preview_placed;
@@ -14009,14 +14340,21 @@ static void vehicle_defs_free(void) {
     free(vehicle_paths_blob);
     vehicle_paths_blob = NULL;
     dce_memset(&vehicle_defs, 0, sizeof(vehicle_defs));
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_rwarthog_type_mask = 0u;
+#endif
     vehicle_ready = vehicle_preview = vehicle_preview_placed = 0;
     vehicle_pilot_reset_all();
     vehicles_init(&vehicles);
     vehicle_accum = 0.0f;
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_vehicle_fire_reset();
+#endif
     dce_memset(vehicle_seat_draw, 0, sizeof(vehicle_seat_draw));
     dce_memset(vehicle_seat_marker, 0, sizeof(vehicle_seat_marker));
     dce_memset(vehicle_cam_marker, 0, sizeof(vehicle_cam_marker));
+    dce_memset(vehicle_cam_node, 0xFF, sizeof(vehicle_cam_node));
     vehicle_player_clear();
 }
 
@@ -14040,6 +14378,13 @@ static void vehicle_defs_load(const char *path, const char *preview_path, const 
     }
     vehicle_blob = buf;
     vehicle_ready = 1;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_rwarthog_type_mask = 0u;
+    for (unsigned ti = 0; ti < vehicle_defs.type_count && ti < 32u; ti++) {
+        if (pc_rwarthog_is_vehicle_name(asset_tag_name(vehicle_defs.types[ti].vehi_tag)))
+            pc_rwarthog_type_mask |= 1u << ti;
+    }
+#endif
     vehicle_defs.seat_markers = &vehicle_seat_marker[0][0];   /* a cargo seat's pose (vehicle.c cargo_pose); filled per type by vehicle_markers_setup */
     FILE *q = paths_path ? fopen(paths_path, "rb") : NULL;   /* P-C2: absent = the ships stay where the scenario puts them (a map without VEHICLE_PATH_OBJECTS); FFVEH: NULL */
     if (q) {
@@ -14258,12 +14603,14 @@ static void vehicle_markers_setup(unsigned t) {
             model_node_bind(m, node, &bind);
             anim_mat_mul(&bind, &marker, &world);
             vehicle_marker_from(&world, &vehicle_cam_marker[t][s]);
+            vehicle_cam_node[t][s] = (uint16_t)node;
         } else if (seat->camera_marker[0] && ty->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT && m->nodes > 0) {
             /* units.c :7406-7419 unit_get_camera_position -> objects.c :1979-1993 object_get_marker_by_name: a named marker the model lacks (the Ghost's
              * `driver camera`) is node 0's matrix. The scout only (9c GC): the Banshee, the lifepods and the Pelican riders also name missing camera markers
              * and keep the centre of mass until their own piece checks them (their cameras stay as they are) */
             model_node_bind(m, 0, &bind);
             vehicle_marker_from(&bind, &vehicle_cam_marker[t][s]);
+            vehicle_cam_node[t][s] = 0u;
         }
     }
 }
@@ -14357,6 +14704,9 @@ static uint16_t vehgun_wait[VEHICLE_MAX];
 static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
     const int carry = vehicle_switch_carry;   /* a gameplay BSP switch: the table is kept (vehicle_switch_save); level_view clears it once the new BSP is in (a fallback reload of the same BSP keeps it) */
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_vehicle_fire_reset();
+#endif
     dce_memset(vehicle_seat_draw, 0, sizeof(vehicle_seat_draw));
     dce_memset(vehicle_carried, 0, sizeof(vehicle_carried));
     if (!carry) vehicles_init(&vehicles);   /* a BSP load: the vehicles come back from the campaign state at their placements (vehicles_reconcile); a switch keeps them (vehicle_switch_rows) */
@@ -14364,6 +14714,7 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
     vehicle_accum = 0.0f;
     dce_memset(vehicle_seat_marker, 0, sizeof(vehicle_seat_marker));
     dce_memset(vehicle_cam_marker, 0, sizeof(vehicle_cam_marker));
+    dce_memset(vehicle_cam_node, 0xFF, sizeof(vehicle_cam_node));
     vehicle_player_clear();   /* the player is on foot until vehicle_switch_seats puts him back in a kept seat (vehicles spec D11, docs/archive/feature/VEHICLES.md) */
     vehicle_bsp = loading_bsp;
     vehicle_preview_placed = 0;
@@ -14681,6 +15032,45 @@ static int vehicle_pose_skin(int vi, const model_t *m, const vehicle_pose_t *vp,
 static void vehicle_pose_with_aim(int vi, vehicle_pose_t *vp) {
     const vehicle_t *v = &vehicles.v[vi];
     vehicle_node_pose(&vehicle_defs, v, vp);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    vp->raise_clip = -1;
+    vp->hover_clip = -1;
+    vp->raise_frame = 0.0f;
+    vp->hover_frame = 0.0f;
+    vp->hover_scale = 0.0f;
+    if (v->type < vehicle_defs.type_count && vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_TURRET) {
+        const float power = shz_clampf(v->seat_power[0], 0.0f, 1.0f);
+        if (v->type < VEHICLE_TYPES_MAX && vehicle_model[v->type] >= 0 && models[vehicle_model[v->type]].graph) {
+            const anim_set_t *tset = &models[vehicle_model[v->type]].graph->set;
+            const int rc = pc_vehicle_raise_clip_of(v->type);
+            if (rc >= 0) {
+                const int rn = anim_frame_count(tset, rc);
+                const float rmax = rn > 1 ? (float)(rn - 1) : 0.0f;
+                vp->raise_clip = (int16_t)rc;
+                vp->raise_frame = shz_clampf(power * rmax, 0.0f, rmax);
+            }
+            if (power > 0.0005f) {
+                const int hc = pc_vehicle_hover_clip_of(v->type);
+                if (hc >= 0) {
+                    const int hn = anim_frame_count(tset, hc);
+                    if (hn > 0) {
+                        const float sub = shz_clampf(vehicle_accum * 30.0f, 0.0f, 0.999f);
+                        float hf = (float)((vehicles.tick + (uint32_t)vi * 17u) % (uint32_t)hn) + sub;
+                        if (hf >= (float)hn) hf -= (float)hn;
+                        vp->hover_clip = (int16_t)hc;
+                        vp->hover_frame = hf;
+                        vp->hover_scale = power;
+                    }
+                }
+            }
+        }
+    }
+    const int fc = pc_vehicle_fire_clip_of(v->type);
+    if (fc >= 0 && pc_vehicle_fire_frame[vi] >= 0.0f && pc_vehicle_fire_serial[vi] == v->serial) {
+        vp->fire_clip = (int16_t)fc;
+        vp->fire_frame = pc_vehicle_fire_frame[vi];
+    }
+#endif
     float yaw = 0.0f, pitch = 0.0f;
     if (!vehicle_defs.aims || v->type >= vehicle_defs.type_count || vehicle_defs.aims[v->type].clip < 0) return;
     vehicle_gun_angles(vi, vp, &yaw, &pitch);
@@ -14696,7 +15086,33 @@ static void pose_vehicle(const model_t *m, const vehicle_pose_t *vp, anim_mat_t 
     anim_orient_bind(m->data + m->off[0], m->nodes, o);
     /* unit_open / unit_close (work item F): the state's base clip replaces the default orientations, blended in from the pose before it */
     if (vp->door_clip >= 0) anim_orient_state(set, vp->door_clip, vp->door_frame, vp->door_prev_clip, vp->door_prev_frame, vp->door_blend, o);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    /* OpenCE objects.c:2753 object_overlays before unit_preprocess_node_orientations (aim + fire recoil) */
+    if (vp->raise_clip >= 0 && vp->raise_clip < set->anim_count)
+        anim_orient_overlay_continuous(set, vp->raise_clip, vp->raise_frame, 1.0f, o);
+    if (vp->hover_clip >= 0 && vp->hover_clip < set->anim_count && vp->hover_scale > 0.0f)
+        anim_orient_overlay_continuous(set, vp->hover_clip, vp->hover_frame, vp->hover_scale, o);
+    const int shade_center = vp->raise_clip >= 0 && vp->aim_clip >= 0 && m->nodes > 8 && set->node_count > 8;
+    const float pre_aim_x = shade_center ? o[4].pos[0] : 0.0f;
+    const float pre_aim_y = shade_center ? o[4].pos[1] : 0.0f;
+#endif
     if (vp->aim_clip >= 0 && vp->aim_clip < set->anim_count) anim_orient_overlay_grid(set, vp->aim_clip, vp->aim_frame, vp->aim_yaw_fraction, vp->aim_pitch_fraction, o);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (shade_center) {
+        /* Center Shade Turret yaw/pitch pivot directly over the purple emitter cup (part[2]: -0.004, +0.0049)
+         * at seat-base height (node[8] bind z = 0.4556 vs node[4] bind (0.0800, 0, 0.3319)) so the raised
+         * seat and beam tendril top ring stay dead-concentric above the emitter cup at all yaws/pitches. */
+        static const float z0[3] = { 0.0f, 0.0f, 0.0f };
+        anim_mat_t r4;
+        anim_mat_from(o[4].rot, z0, &r4);
+        const float dx = -0.0840f, dy = 0.0049f, dz = 0.1237f;
+        const float rx = r4.elem[0] * dx + r4.elem[3] * dy + r4.elem[6] * dz;
+        const float ry = r4.elem[1] * dx + r4.elem[4] * dy + r4.elem[7] * dz;
+        o[4].pos[0] = pre_aim_x + (dx - rx);
+        o[4].pos[1] = pre_aim_y + (dy - ry);
+    }
+#endif
+    if (vp->fire_clip >= 0 && vp->fire_clip < set->anim_count) anim_orient_overlay_continuous(set, vp->fire_clip, vp->fire_frame, 1.0f, o);
     if (vp->steer_clip >= 0 && vp->steer_clip < set->anim_count) anim_orient_overlay_continuous(set, vp->steer_clip, vp->steer_frame, 1.0f, o);
     if (vp->speed_clip >= 0 && vp->speed_clip < set->anim_count) {
         int n = anim_frame_count(set, vp->speed_clip);
@@ -14880,7 +15296,12 @@ static void vehicles_frame(float dt, float focus[3]) {
 #if DCE_MULTIPLAYER
     mp_level_vehicle_ctl();
 #endif
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const int veh_steps = vehicles_advance(&vehicles, &vehicle_defs, &world, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
+    pc_turret_power_tick(veh_steps);
+#else
     vehicles_advance(&vehicles, &vehicle_defs, &world, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
+#endif
     seat_pose_invalidate();   /* the vehicles moved: a seat frame posed before this step is a frame old (RIDERPOSE) */
     vehicle_traces_frame = (uint32_t)(traces + ai_traces);
     dce_memset(vehicle_ctl, 0, sizeof(vehicle_ctl));   /* the seated input of the next frame fills it again */
@@ -16009,7 +16430,11 @@ static int pickup_trace(void *ctx, const float a[3], const float b[3], float *fr
  * and item_update drops it. It falls from rest, so it moves sideways only after a bounce off a slope (a30_b's crates: 0.2 to 0.5 wu). It runs after add_object_collision, so a
  * pickup on a crate or a table lands on it. Its persistent id is an FNV hash of the scenario position
  * (pickups_spawn), so the side table keeps the original position: ids and old saves are unchanged. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(WPN_PC_KINDS) && WPN_PC_KINDS >= 2
+#define PICKUP_SETTLE_MAX MP_ITEMS_MAX
+#else
 #define PICKUP_SETTLE_MAX 64
+#endif
 #define PICKUP_SETTLE_DROP 2.0f   /* the longest load-time drop taken; more is an origin at or under its floor falling through it */
 #define PICKUP_SETTLE_SLIDE 1.0f   /* the longest sideways slide taken */
 #define PICKUP_PLACE_LIFT 0.05f   /* weapon_place / equipment_place: position.z += 0.05 */
@@ -16138,7 +16563,10 @@ static int load_models(const char *name) {
     uint32_t head[2], pak_head[2];
     loading_show("Preparing object placements",name);
     open_anims();
-    for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;   /* only the campaign gameplay branch below loads vehicle models */
+    for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_vehicle_fire_reset();
+#endif   /* only the campaign gameplay branch below loads vehicle models */
     uint32_t pcount = 0, ff_scenery = 0;
     if (firefight_mode) {   /* no .pl: the weapon ring's rows are made below, once the pak's index says which weapons this host map has */
         if (ff_world.bsp) ff_scenery = firefight_bsp_scenery(name, &rows);   /* A1b: a BSP arena keeps its level's scenery (the .pl's scenery and light fixtures), the ring rows follow */
@@ -16993,6 +17421,9 @@ static int script_perm_region_len(const char *entry) {
 static struct { const model_t *m; uint8_t count, shader[WPN_MAX_TINTS]; float rgb[WPN_MAX_TINTS][3]; } actor_tint;
 static float meter_tint[3] = { 1.0f, 1.0f, 1.0f };   /* the viewer's gauges (MODEL_SHADER_METER): grey 0.25 .. 1.0 breathing, level_gallery sets it each frame */
 static uint8_t draw_beam;   /* #408 draw_regions: the part being drawn is a light beam: 1 far only (BEAM_FAR_SHADERS), 2 the fixtures' cone (also ADD_GLOW: fade when parallel always) */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static uint8_t draw_pc_tp;  /* PC MP teleporter part: 1 teleporter_shield (gentle grazing fade), 2 teleporter_cone (full |N.V| edge feather) */
+#endif
 static const float *draw_tint;   /* draw_part: the flat colour of the tinted part being drawn (draw_regions), NULL none */
 /* F122 (2026-11-01: the a30 energy bridge showed no energy at all): the deck is drawn BLUE and see-through for now, no animated energy shader. Why it was invisible: the deck is a 16 vertex ARCH over
  * the span whose normals point up, and facing_fade_vertices scaled it by |N.V| (a fade the shader does not ask for: its `framebuffer fade mode` is none), about 0.1 for a player standing under it; the game's
@@ -18042,7 +18473,12 @@ static __attribute__((noinline)) void facing_fade_vertices(const model_t *m, con
         const float l2 = shz_mag_sqr3f(vx, vy, vz) * shz_mag_sqr3f(o[0], o[1], o[2]);
         if (l2 <= 1.0e-12f) continue;
         const float cosf_ = shz_fabsf(dp) * shz_invf_fsrra(l2);   /* |cos| of the angle between the surface normal and the view ray */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        const float soft = draw_beam == 2 ? BEAM_VOL_SOFT : draw_pc_tp == 2 ? 1.0f : draw_pc_tp == 1 ? 0.45f : jet_knob(GH_PJ_SOFT);
+        const float f = shz_saturatef(1.0f - soft * (1.0f - cosf_)) * ((draw_beam == 2 || draw_pc_tp) ? 1.0f : jet_knob(GH_PJ_ALPHA));
+#else
         const float soft = draw_beam == 2 ? BEAM_VOL_SOFT : jet_knob(GH_PJ_SOFT), f = shz_saturatef(1.0f - soft * (1.0f - cosf_)) * (draw_beam == 2 ? 1.0f : jet_knob(GH_PJ_ALPHA));   /* SOFT 1: the cosine itself; 0: no fade; ALPHA scales */
+#endif
         o[5] *= f; o[6] *= f; o[7] *= f;
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
             xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
@@ -19075,6 +19511,9 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
         if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && (jet_knob(GH_PJ_VOL) > 0.5f || BEAM_SOFT(m)))) && draw_kind == 2 && !m->energy_deck) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);   /* FADE MODE: the data-bit volumes only with VOLUMES on */   /* FADE WHEN PARALLEL (F57): the jets' soft edge; #194 the a30 beam's at any VOLUMES */
         else if (draw_beam == 2 && draw_kind == 2) facing_fade_vertices(m, src, vertex_count, 1);   /* #408: a light fixture's beam: its tag's fade when parallel, at any VOLUMES */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        else if (draw_pc_tp && draw_kind == 2) facing_fade_vertices(m, src, vertex_count, 1);
+#endif
         if (holo_flip_active && holo_flip_part == part && !ta_layer_rec) {   /* HOLO FLIPBOOKS: the atlas area into the frame */
             if (!ta_rec) { const texanim_xf_t id = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, 1.0f }; ta_xf = id; }
             holo_flip_uv(&ta_xf, holo_flip_active - 1u);
@@ -20093,6 +20532,10 @@ static const struct { float rgb[3], radius; } muzzle_light_def[WPN_TYPES] = {   
     [WPN_PISTOL] = { { 0.96f, 0.91f, 0.69f }, 2.0f }, [WPN_RIFLE] = { { 0.96f, 0.91f, 0.69f }, 2.0f }, [WPN_SHOTGUN] = { { 0.96f, 0.91f, 0.69f }, 2.0f },
     [WPN_ROCKET] = { { 0.96f, 0.91f, 0.69f }, 2.0f }, [WPN_SNIPER] = { { 0.96f, 0.91f, 0.69f }, 3.0f },
     [WPN_PLASMA_PISTOL] = { { 0.08f, 1.0f, 0.06f }, 2.0f }, [WPN_PLASMA_RIFLE] = { { 0.5f, 1.0f, 1.0f }, 2.0f }, [WPN_NEEDLER] = { { 0.9f, 0.35f, 0.9f }, 2.0f },   /* Gouache b9 (#182): the tag's 1 .22 1 read hot pink; DEPARTURE (look) */
+#if WPN_PC_KINDS == 2
+    [WPN_PC_FLAMETHROWER] = { { 1.0f, 0.7961f, 0.1765f }, 2.2f },
+    [WPN_PC_FUELROD] = { { 0.35f, 1.0f, 0.25f }, 2.2f },
+#endif
 };
 /* A shot at `pos` by `owner` (-1 the player, else an actor slot) with a WPN_* weapon; other kinds (the Hunter's fuel rod: its own light) make none. */
 static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
@@ -20354,6 +20797,97 @@ static void muzzle_lights_push(void) {
 static void muzzle_lights_forget(void) { dce_memset(muzzle_lights, 0, sizeof(muzzle_lights)); }   /* the MP image keeps the player's shot only */
 static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) { (void)c; (void)r; (void)L; (void)gain; }
 static int muzzle_reaches(const float c[3], float r) { (void)c; (void)r; return 0; }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static pc_flame_system_t g_pc_flame;
+static pc_frg_pool_t g_pc_frg;
+static pc_frg_state_t g_pc_frg_state;
+static uint8_t g_pc_fx_ready;
+#if WPN_PC_KINDS == 2
+static uint32_t pc_flame_tag_fire = UINT32_MAX;
+static uint32_t pc_flame_tag_smoke = UINT32_MAX;
+static uint32_t pc_flame_tag_char = UINT32_MAX;
+static uint32_t pc_banshee_bolt_tag = UINT32_MAX;
+static uint32_t pc_banshee_rod_tag = UINT32_MAX;
+static uint32_t pc_banshee_rod_sp_tag = UINT32_MAX;
+static uint32_t pc_shade_bolt_tag = UINT32_MAX;
+static uint32_t pc_shade_bolt_sp_tag = UINT32_MAX;
+
+static int pc_is_banshee_bolt(uint32_t tag) {
+    return pc_banshee_bolt_tag != UINT32_MAX && tag == pc_banshee_bolt_tag;
+}
+static int pc_is_banshee_rod(uint32_t tag) {
+    return (pc_banshee_rod_tag != UINT32_MAX && tag == pc_banshee_rod_tag) ||
+           (pc_banshee_rod_sp_tag != UINT32_MAX && tag == pc_banshee_rod_sp_tag);
+}
+static int pc_is_shade_bolt(uint32_t tag) {
+    return (pc_shade_bolt_tag != UINT32_MAX && tag == pc_shade_bolt_tag) ||
+           (pc_shade_bolt_sp_tag != UINT32_MAX && tag == pc_shade_bolt_sp_tag);
+}
+static void pc_plasma_muzzle_flash(const float pos[3], float r, float g, float b, float r0, float r1) {
+    const uint32_t ftag = fx_sheet_tag(FX_SHEET_FLASH);
+    if (!ftag || ftag == UINT32_MAX) return;
+    float uv[4];
+    fx_sprite_uv(FX_SHEET_FLASH, (gameplay.tick + (unsigned)(pos[0] * 17.0f)) & 3u, uv);
+    fx_particle_t *p = fx_spawn_sprite(&fx_pool, ftag, 0, uv, FX_ADDITIVE, pos, 0.08f, r0, r1);
+    if (p) { p->rgb[0] = r; p->rgb[1] = g; p->rgb[2] = b; p->spin = 3.0f; }
+    fx_sprite_uv(FX_SHEET_FLASH, 1u, uv);
+    fx_particle_t *c = fx_spawn_sprite(&fx_pool, ftag, 0, uv, FX_ADDITIVE, pos, 0.06f, r0 * 0.55f, r1 * 0.45f);
+    if (c) { c->rgb[0] = 0.70f + 0.30f * r; c->rgb[1] = 0.70f + 0.30f * g; c->rgb[2] = 0.70f + 0.30f * b; }
+}
+
+static int pc_flame_proj_def(unsigned def) {
+    const wpn_trigger_def_t *t = weapon_trigger(WPN_PC_FLAMETHROWER, 0);
+    return t && t->projectile_def != WPN_NO_PROJECTILE && t->projectile_def == def;
+}
+#endif
+
+static void pc_fx_init_pools(void) {
+    pc_flame_init(&g_pc_flame);
+    pc_frg_pool_init(&g_pc_frg, 0xF0E190Du);
+    pc_frg_state_init(&g_pc_frg_state);
+    g_pc_fx_ready = 1u;
+}
+
+static void pc_fx_push_lights(void) {
+    if (!g_pc_fx_ready) return;
+    pc_flame_light_t fl;
+    if (pc_flame_eval_light(&g_pc_flame, &fl) && fl.active && fl.radius > 0.0f) {
+        dynlight_frame_light_t l;
+        dce_memset(&l, 0, sizeof(l));
+        dce_memcpy(l.pos, fl.pos, sizeof(l.pos));
+        for (int j = 0; j < 3; j++) l.colour[j] = fl.rgb[j] * fl.intensity;
+        l.fwd[0] = 1.0f;
+        l.radius = fl.radius;
+        l.inv_r2 = shz_invf(fl.radius * fl.radius);
+        l.brightness = shz_dot6f(l.colour[0], l.colour[1], l.colour[2], 0.299f, 0.587f, 0.114f);
+        l.fscale = 0.0f;
+        l.foffset = 1.0f;
+        l.object = -1;
+        l.gel = -1;
+        l.flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_DONT_FADE_CAMO | DYNLIGHT_F_PORT_HELD;
+        dynlight_frame_push(&dyn_frame, &l, cam);
+    }
+    pc_frg_light_t gl[4];
+    const unsigned ng = pc_frg_collect_lights(&g_pc_frg, cam, gl, 4u);
+    for (unsigned k = 0; k < ng; k++) {
+        if (!(gl[k].radius > 0.0f) || !(gl[k].intensity > 0.0f)) continue;
+        dynlight_frame_light_t l;
+        dce_memset(&l, 0, sizeof(l));
+        dce_memcpy(l.pos, gl[k].pos, sizeof(l.pos));
+        for (int j = 0; j < 3; j++) l.colour[j] = gl[k].rgb[j] * gl[k].intensity;
+        l.fwd[0] = 1.0f;
+        l.radius = gl[k].radius;
+        l.inv_r2 = shz_invf(gl[k].radius * gl[k].radius);
+        l.brightness = shz_dot6f(l.colour[0], l.colour[1], l.colour[2], 0.299f, 0.587f, 0.114f);
+        l.fscale = 0.0f;
+        l.foffset = 1.0f;
+        l.object = -1;
+        l.gel = -1;
+        l.flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_DONT_FADE_CAMO | DYNLIGHT_F_PORT_HELD;
+        dynlight_frame_push(&dyn_frame, &l, cam);
+    }
+}
+#endif
 #endif
 /* The scripted actors' flashlights (src/actor_flashlight.h): a50's marines at night. No light until a script sets the state bit. */
 static void actor_flashlights_push(void) {
@@ -20417,6 +20951,9 @@ static void dyn_frame_finish(void) {
         wedge_frame(nvh);   /* #177 */
         actor_flashlights_push();
         muzzle_lights_push();   /* #154 */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        pc_fx_push_lights();
+#endif
     }
     dyn_fade_apply();   /* #260: after every push, so the cap ranks the whole list */
     dyn_lights_on = live && dyn_frame.count > 0;   /* the world's chunks and everything below keep their rule: ROOM LIGHT bakes the lamps into the walls */
@@ -22127,6 +22664,9 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (kind == 2 && !draw_tint && translucent && m->ta_layer && TA_LAYER_MUL(&m->ta_layer[0])) draw_tint = ta_mul_gain(m, shader);   /* #108 the Library holograms' stage constant */
             draw_beam = kind == 2 && shader < 32 && (m->beam_far >> shader & 1u) ? ((m->add_glow >> shader & 1u) ? 2 : 1) : 0;   /* #408 */
             if (draw_beam == 2) draw_tint = beam_vol_tint;   /* white x BEAM_VOL_GAIN x the far fade (ONE x ONE: the vertex alpha fades nothing) */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            draw_pc_tp = (kind == 2 && shader < 32) ? ((m->pc_tp_cone >> shader & 1u) ? 2u : (m->pc_tp_shield >> shader & 1u) ? 1u : 0u) : 0u;
+#endif
 #if !DCE_MULTIPLAYER
             if (kind == 2 && m->beam_emitter) draw_tint = beam_rgb;   /* #171 the beam's soft end; its scroll layer pass below keeps it */
 #endif
@@ -22200,6 +22740,9 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_unlit = 0; draw_holo_screen = 0; draw_sd_screen = 0; holo_flip_active = 0;
             draw_tint = NULL;
             draw_beam = 0;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            draw_pc_tp = 0;
+#endif
             draw_cc = NULL;
             rain_hdr = NULL;
             if (screen) glass_rgb_reset();
@@ -27034,6 +27577,20 @@ static void draw_viewmodel(int translucent) {
         }
         draw_fade = camo_alpha;
     }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    float vm_saved_focal = 0.0f, vm_saved_fx = 0.0f, vm_saved_fy = 0.0f;
+    int vm_fov_clamped = 0;
+    if (weapon.kind == WPN_PC_FLAMETHROWER && !fp_ball && focal > PC_FLAME_VM_FOCAL_4X3) {
+        vm_saved_focal = focal;
+        vm_saved_fx = frustum_x;
+        vm_saved_fy = frustum_y;
+        focal = PC_FLAME_VM_FOCAL_4X3;
+        frustum_x = view_half_w * shz_invf_fsrra(focal * xsq);
+        frustum_y = 240.0f * shz_invf_fsrra(focal);
+        screen_consts();
+        vm_fov_clamped = 1;
+    }
+#endif
     /* The first person gun and arms take the light at the camera (the light grid under the player's eye), tracked once per frame. */
     static objlight_state_t fp_light;
     static uint32_t fp_light_frame, fp_light_tick;
@@ -27069,7 +27626,28 @@ static void draw_viewmodel(int translucent) {
         if (!skull) {
             viewmodel_env(viewmodel, &pl, light);
             build_ctx(viewmodel, &pl, fp_skin_gun, light);
+#if WPN_PC_KINDS == 2
+            if (weapon.kind == WPN_PC_FUELROD && viewmodel->ta) {
+                ta_model = viewmodel;
+                ta_values[0] = pc_frg_heat_display_val(weapon.heat);
+                ta_values[1] = pc_frg_ammo_display_val(weapon.age);
+                ta_values[2] = 0.0f;
+                ta_values[3] = 0.0f;
+            }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            else if (weapon.kind == WPN_PC_FLAMETHROWER && viewmodel->ta) {
+                ta_model = viewmodel;
+                ta_values[0] = shz_saturatef((float)weapon.mag * 0.01f);
+                ta_values[1] = weapon.cooldown > 0.0f ? 1.0f : 0.0f;
+                ta_values[2] = pc_flame_heat_gauge_cout(weapon.heat);
+                ta_values[3] = (!weapon.overheated && weapon.mag > 0 && weapon.reload_t <= 0.0f) ? 1.0f : 0.0f;
+            }
+#endif
+#endif
             draw_regions(viewmodel, 0, translucent, 0, 0);
+#if WPN_PC_KINDS == 2
+            if ((weapon.kind == WPN_PC_FUELROD || weapon.kind == WPN_PC_FLAMETHROWER) && ta_model == viewmodel) ta_model = NULL;
+#endif
 #if WPN_H2_FULL
             if (fp_pair()) {   /* #530: the left gun at the arms' low level (895 / 767 vertices a gun, the gun's own cheaper cut) */
                 model_t *lm = gun_models[weapon.off.kind];
@@ -27111,6 +27689,14 @@ static void draw_viewmodel(int translucent) {
     draw_fade = 0.0f;   /* the camo fade (above) is this draw's only */
     near_z = world_near_z;
     flash_models = flash_objects;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (vm_fov_clamped) {
+        focal = vm_saved_focal;
+        frustum_x = vm_saved_fx;
+        frustum_y = vm_saved_fy;
+        screen_consts();
+    }
+#endif
 }
 
 /* ---- weapon/impact/explosion particles (fx.c): camera-facing quads from the Halo particle sheets in bitmaps.pak ----
@@ -27127,7 +27713,21 @@ static uint8_t fx_hdr_tries[FX_SHEETS];
 #define FX_TAG_HEADERS 48
 static struct { uint32_t tag; uint8_t bitmap, state; int16_t entry; pvr_poly_hdr_t hdr[2]; } fx_tag_hdr[FX_TAG_HEADERS];   /* entry: #596 B1, in the padding before hdr */
 static unsigned fx_tag_hdr_count;
-static void reset_fx_headers(void) { dce_memset(fx_hdr_state,0,sizeof(fx_hdr_state)); dce_memset(fx_hdr_tries,0,sizeof(fx_hdr_tries)); fx_tag_hdr_count = 0; }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static pvr_poly_hdr_t pc_flame_fire_hdr[2];
+static int16_t pc_flame_fire_entry = -1;
+static uint8_t pc_flame_fire_state;
+static pvr_poly_hdr_t pc_flame_char_hdr;
+static int16_t pc_flame_char_entry = -1;
+static uint8_t pc_flame_char_state;
+#endif
+static void reset_fx_headers(void) {
+    dce_memset(fx_hdr_state,0,sizeof(fx_hdr_state)); dce_memset(fx_hdr_tries,0,sizeof(fx_hdr_tries)); fx_tag_hdr_count = 0;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_flame_fire_state = 0; pc_flame_fire_entry = -1;
+    pc_flame_char_state = 0; pc_flame_char_entry = -1;
+#endif
+}
 
 /* Compiles the alpha and add headers of fx_tag_hdr[i] from its bitmaps.pak texture: 1 when the texture is resident. A miss leaves the entry to retry
  * (state 0). Before, the entry was marked failed at its first particle and never retried for the BSP, so a sheet whose lazy upload missed VRAM once
@@ -27160,6 +27760,50 @@ static const pvr_poly_hdr_t *fx_tag_header(uint32_t tag, unsigned bitmap, int ad
     tex_seen(&textures[fx_tag_hdr[i].entry]);
     return &fx_tag_hdr[i].hdr[additive ? 1 : 0];
 }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* Halo CE cloud fire headers: [0] alpha blend (SRCALPHA, INVSRCALPHA) for orange fire,
+ * [1] alpha_multiply_add (SRCALPHA, ONE) for hot ignite/core/roar stages. */
+static const pvr_poly_hdr_t *pc_flame_fire_header(int additive) {
+    if (pc_flame_tag_fire == UINT32_MAX) return NULL;
+    if (pc_flame_fire_state != 1) {
+        int entry = find_entry(pc_flame_tag_fire, 0);
+        gpu_texture *t = texture_for(entry);
+        if (!t) return NULL;
+        pvr_poly_cxt_t c;
+        entry_cxt(&c, PVR_LIST_TR_POLY, &entries[entry], t->mem, 5u);
+        c.blend.src = PVR_BLEND_SRCALPHA;
+        c.blend.dst = PVR_BLEND_INVSRCALPHA;
+        pvr_poly_compile(&pc_flame_fire_hdr[0], &c);
+        c.blend.dst = PVR_BLEND_ONE;
+        pvr_poly_compile(&pc_flame_fire_hdr[1], &c);
+        pc_flame_fire_entry = (int16_t)entry;
+        pc_flame_fire_state = 1;
+    }
+    tex_seen(&textures[pc_flame_fire_entry]);
+    return &pc_flame_fire_hdr[additive ? 1 : 0];
+}
+/* Retail DECA flame thrower char (double multiply, DECAL_NEUTRAL neutral grey, specular offset fade). */
+static const pvr_poly_hdr_t *pc_flame_char_header(void) {
+    if (pc_flame_tag_char == UINT32_MAX) return NULL;
+    if (pc_flame_char_state != 1) {
+        int entry = find_entry(pc_flame_tag_char, 0);
+        gpu_texture *t = texture_for(entry);
+        if (!t) return NULL;
+        pvr_poly_cxt_t c;
+        entry_cxt(&c, PVR_LIST_TR_POLY, &entries[entry], t->mem, 5u);
+        c.gen.specular = PVR_SPECULAR_ENABLE;
+        c.blend.src = PVR_BLEND_DESTCOLOR;
+        c.blend.dst = PVR_BLEND_DESTCOLOR;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+        pvr_poly_compile(&pc_flame_char_hdr, &c);
+        pc_flame_char_entry = (int16_t)entry;
+        pc_flame_char_state = 1;
+    }
+    tex_seen(&textures[pc_flame_char_entry]);
+    return &pc_flame_char_hdr;
+}
+#endif
 /* The bytes of a picture's VRAM block (its size in 32-byte units), for vram_picture_watch. */
 static uint32_t watch_bytes(int entry) {
     return (entries[entry].size + 31u) & ~31u;
@@ -27178,6 +27822,12 @@ static void fx_headers_forget(int entry) {
         if (fx_tag_hdr[i].state == 1 && fx_tag_hdr[i].entry == entry)
             fx_tag_hdr[i].state = 0;
     }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (pc_flame_fire_state == 1 && pc_flame_fire_entry == entry)
+        pc_flame_fire_state = 0;
+    if (pc_flame_char_state == 1 && pc_flame_char_entry == entry)
+        pc_flame_char_state = 0;
+#endif
 }
 
 /* A sheet whose texture did not come. Only a call that made an upload attempt which failed
@@ -27700,6 +28350,265 @@ static void wing_release(int vi) {   /* the ribbon slot goes back: the Banshee i
     const int old = wing_slot(vi, 0);
     if (old >= 0) wing_owner[old] = 0;
 }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* PC MP Banshee wingtip flares (winglight front / back -> ligh+lens vehicles\banshee\banshee wing:
+ * amber-orange (1.0, 0.463, 0.067), far_fade 50 wu, scaled by driver seat power) and cockpit glow
+ * (cockpit light -> ligh+lens vehicles\banshee\banshee cockpit: magenta (0.75, 0.18, 0.80), 1..7 wu).
+ * Also caches the 2 rear wing engine exhausts (winglight back) so contrails align coaxially to them. */
+typedef struct {
+    const void *data;
+    uint8_t n_wing;
+    uint8_t n_back;
+    uint8_t has_cockpit;
+    float wing[4][3];
+    float wing_back[2][3];
+    float cockpit[3];
+} pc_banshee_lights_t;
+static pc_banshee_lights_t pc_banshee_lights[VEHICLE_TYPES_MAX];
+
+static void pc_banshee_lights_find(unsigned type, const model_t *m) {
+    pc_banshee_lights_t *bl = &pc_banshee_lights[type];
+    bl->data = m->data;
+    bl->n_wing = 0;
+    bl->n_back = 0;
+    bl->has_cockpit = 0;
+    for (unsigned i = 0; i < m->markers; i++) {
+        const char *nm = (const char *)(m->data + m->off[3] + i * 68);
+        const int is_front = !strncasecmp(nm, "winglight front", 15);
+        const int is_back = !is_front && !strncasecmp(nm, "winglight back", 14);
+        const int is_wing = is_front || is_back;
+        const int is_cockpit = !is_wing && !strncasecmp(nm, "cockpit light", 13);
+        if (!is_wing && !is_cockpit) continue;
+        unsigned node;
+        anim_mat_t marker, bind, local;
+        if (!vehicle_marker(m, (int)i, &node, &marker)) continue;
+        model_node_bind(m, node, &bind);
+        anim_mat_mul(&bind, &marker, &local);
+        const float *p = local.elem + 9;
+        if (is_wing && bl->n_wing < 4u) {
+            int dup = 0;
+            for (unsigned j = 0; j < bl->n_wing; j++) {
+                const float dx = p[0] - bl->wing[j][0], dy = p[1] - bl->wing[j][1], dz = p[2] - bl->wing[j][2];
+                if (dx * dx + dy * dy + dz * dz < 0.0025f) { dup = 1; break; }
+            }
+            if (!dup) {
+                dce_memcpy(bl->wing[bl->n_wing++], p, 12);
+                if (is_back && bl->n_back < 2u) dce_memcpy(bl->wing_back[bl->n_back++], p, 12);
+            }
+        } else if (is_cockpit && !bl->has_cockpit) {
+            dce_memcpy(bl->cockpit, p, 12);
+            bl->has_cockpit = 1u;
+        }
+    }
+}
+
+/* PC MP Banshee smooth continuous wingtip contrails (vehicles\banshee\banshee wingtip contrail):
+ * Anchored coaxially to the rear wing engine nozzles (winglight back), 15 Hz ring buffer (1.2 s span)
+ * clipped cleanly against near_z in camera space and rendered as pure alpha-blended (glass_header,
+ * zero additive pass) Gouraud-feathered vapor strips matching OpenCE render_contrails.c opacity,
+ * first/last-point fade, width curve (0.080 -> 0.175 -> 0 wu), and fade-when-perpendicular falloff. */
+#define PC_WING_SLOTS 4
+#define PC_WING_MAX_PTS 20
+#define PC_WING_STEP 2u
+#define PC_WING_SPAN 36u
+typedef struct {
+    uint32_t last_tick;
+    uint8_t count;
+    float pt[PC_WING_MAX_PTS][3];
+} pc_wing_hist_t;
+static pc_wing_hist_t pc_wing_hist[PC_WING_SLOTS][2];
+static uint8_t pc_wing_owner[PC_WING_SLOTS];
+
+static int pc_wing_slot(int vi, int take) {
+    int free_slot = -1;
+    for (int k = 0; k < PC_WING_SLOTS; k++) {
+        if (pc_wing_owner[k] == (uint8_t)(vi + 1)) return k;
+        if (!pc_wing_owner[k] && free_slot < 0) free_slot = k;
+    }
+    if (take && free_slot >= 0) {
+        pc_wing_owner[free_slot] = (uint8_t)(vi + 1);
+        pc_wing_hist[free_slot][0].count = pc_wing_hist[free_slot][1].count = 0;
+    }
+    return take ? free_slot : -1;
+}
+
+static void pc_wing_release(int vi) {
+    const int old = pc_wing_slot(vi, 0);
+    if (old >= 0) pc_wing_owner[old] = 0;
+}
+
+static inline float pc_wing_half_wu(float t) {
+    return t < 0.25f ? shz_lerpf(0.042f, 0.088f, t * 4.0f)
+                     : shz_lerpf(0.088f, 0.025f, (t - 0.25f) * (1.0f / 0.75f));
+}
+
+static void pc_wing_submit_feathered(const float *sx, const float *sy, const float *inv,
+                                     const float *nx, const float *ny, const float *hw,
+                                     const float *vis_t, const float *ang_fade, unsigned n, float c) {
+    if (n < 2u || verts_left <= 6u * n + 16u) return;
+    uint32_t core_argb[PC_WING_MAX_PTS + 2], edge_argb[PC_WING_MAX_PTS + 2];
+    for (unsigned k = 0; k < n; k++) {
+        const float t = vis_t[k];
+        const float fade_in = (k == 0u && t <= 0.005f) ? 0.0f : shz_saturatef(t * (1.0f / 0.045f));
+        float state_a;
+        if (t < 0.18f) {
+            state_a = shz_lerpf(0.36f, 0.42f, t * (1.0f / 0.18f));
+        } else if (t < 0.55f) {
+            state_a = shz_lerpf(0.42f, 0.32f, (t - 0.18f) * (1.0f / 0.37f));
+        } else if (t >= 0.99f) {
+            state_a = 0.0f;
+        } else {
+            const float rem = shz_saturatef((1.0f - t) * (1.0f / 0.45f));
+            state_a = 0.32f * rem * rem;
+        }
+        const float a = shz_saturatef(c * state_a * fade_in * ang_fade[k]);
+        const uint32_t r = (uint32_t)shz_lerpf(245.0f, 228.0f, t);
+        const uint32_t g = (uint32_t)shz_lerpf(250.0f, 234.0f, t);
+        const uint32_t b = (uint32_t)shz_lerpf(255.0f, 242.0f, t);
+        const uint32_t rgb = (r << 16) | (g << 8) | b;
+        core_argb[k] = ((uint32_t)(a * 255.0f) << 24) | rgb;
+        edge_argb[k] = rgb;
+    }
+    static const float band_s0[3] = { -1.0f, -0.42f, 0.42f };
+    static const float band_s1[3] = { -0.42f, 0.42f, 1.0f };
+    for (int band = 0; band < 3; band++) {
+        const float s0 = band_s0[band], s1 = band_s1[band];
+        const int a0_core = band != 0, a1_core = band != 2;
+        pvr_prim(&glass_header, sizeof(glass_header));
+        for (unsigned k = 0; k < n; k++) {
+            const float w0 = hw[k] * s0, w1 = hw[k] * s1;
+            pvr_vertex_t v0, v1;
+            v0.flags = PVR_CMD_VERTEX;
+            v0.x = (sx[k] + nx[k] * w0) * fsaa_x; v0.y = sy[k] + ny[k] * w0; v0.z = inv[k];
+            v0.u = v0.v = 0.0f; v0.argb = a0_core ? core_argb[k] : edge_argb[k]; v0.oargb = 0;
+            v1.flags = (k == n - 1u) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            v1.x = (sx[k] + nx[k] * w1) * fsaa_x; v1.y = sy[k] + ny[k] * w1; v1.z = inv[k];
+            v1.u = v1.v = 0.0f; v1.argb = a1_core ? core_argb[k] : edge_argb[k]; v1.oargb = 0;
+            pvr_prim(&v0, sizeof(v0));
+            pvr_prim(&v1, sizeof(v1));
+        }
+    }
+    const unsigned used = 6u * n;
+    verts_left = verts_left > used ? verts_left - used : 0;
+    frame_vertices += used;
+    frame_triangles += used - 6u;
+}
+
+static void pc_wing_tip_draw(int slot, int tip, const float head[3], float c) {
+    pc_wing_hist_t *h = &pc_wing_hist[slot][tip];
+    if (!h->count || (uint32_t)(gameplay.tick - h->last_tick) >= PC_WING_SPAN) {
+        h->count = 1u;
+        h->last_tick = gameplay.tick;
+        dce_memcpy(h->pt[0], head, 12);
+        return;
+    }
+    if ((uint32_t)(gameplay.tick - h->last_tick) >= PC_WING_STEP) {
+        const unsigned keep = h->count < PC_WING_MAX_PTS ? h->count : PC_WING_MAX_PTS - 1u;
+        for (unsigned k = keep; k > 0u; k--) dce_memcpy(h->pt[k], h->pt[k - 1u], 12);
+        dce_memcpy(h->pt[0], head, 12);
+        h->count = (uint8_t)(keep + 1u);
+        h->last_tick = gameplay.tick;
+    }
+    float cam_p[PC_WING_MAX_PTS + 1][3], raw_t[PC_WING_MAX_PTS + 1];
+    unsigned raw_n = 0;
+    const float since = (float)(uint32_t)(gameplay.tick - h->last_tick);
+    const float inv_span = 1.0f / (float)PC_WING_SPAN;
+    to_camera(head, cam_p[raw_n]);
+    raw_t[raw_n++] = 0.0f;
+    for (unsigned k = 0; k < h->count; k++) {
+        const float age = since + (float)k * (float)PC_WING_STEP;
+        const float t = shz_saturatef(age * inv_span);
+        to_camera(h->pt[k], cam_p[raw_n]);
+        raw_t[raw_n++] = t;
+        if (t >= 1.0f) break;
+    }
+    if (raw_n < 2u) return;
+    /* Clip camera-space polyline against z >= near_z into contiguous visible runs */
+    float sx[PC_WING_MAX_PTS + 2], sy[PC_WING_MAX_PTS + 2], inv[PC_WING_MAX_PTS + 2];
+    float hw[PC_WING_MAX_PTS + 2], vis_t[PC_WING_MAX_PTS + 2], ang_fade[PC_WING_MAX_PTS + 2];
+    float nx[PC_WING_MAX_PTS + 2], ny[PC_WING_MAX_PTS + 2];
+    float vis_cam[PC_WING_MAX_PTS + 2][3];
+    const float nz = near_z + 0.02f;
+    unsigned k = 0;
+    while (k + 1u < raw_n) {
+        unsigned vn = 0;
+        while (k + 1u < raw_n && vn < PC_WING_MAX_PTS) {
+            const float *p0 = cam_p[k], *p1 = cam_p[k + 1u];
+            const int in0 = p0[2] >= nz && p0[2] <= FAR_Z;
+            const int in1 = p1[2] >= nz && p1[2] <= FAR_Z;
+            if (!in0 && !in1) { k++; if (vn >= 2u) break; vn = 0; continue; }
+            float q0[3] = { p0[0], p0[1], p0[2] }, t0 = raw_t[k];
+            float q1[3] = { p1[0], p1[1], p1[2] }, t1 = raw_t[k + 1u];
+            if (!in0 && p0[2] < nz && p1[2] >= nz) {
+                const float f = (nz - p0[2]) / (p1[2] - p0[2]);
+                for (int a = 0; a < 3; a++) q0[a] = p0[a] + (p1[a] - p0[a]) * f;
+                t0 = shz_lerpf(raw_t[k], raw_t[k + 1u], f);
+            } else if (!in1 && p1[2] < nz && p0[2] >= nz) {
+                const float f = (nz - p0[2]) / (p1[2] - p0[2]);
+                for (int a = 0; a < 3; a++) q1[a] = p0[a] + (p1[a] - p0[a]) * f;
+                t1 = shz_lerpf(raw_t[k], raw_t[k + 1u], f);
+            } else if (!in0 || !in1) {
+                k++; if (vn >= 2u) break; vn = 0; continue;
+            }
+            if (vn == 0u) {
+                const float iv = shz_invf_fsrra(q0[2]);
+                sx[vn] = 320.0f * rscale + scr_off + q0[0] * iv * focal * xsq * rscale;
+                sy[vn] = 240.0f * rscale - q0[1] * iv * focal * rscale;
+                inv[vn] = iv; vis_t[vn] = t0;
+                dce_memcpy(vis_cam[vn], q0, 12);
+                hw[vn] = shz_fmaxf(pc_wing_half_wu(t0) * focal * rscale * iv, shz_lerpf(1.8f, 2.8f, t0));
+                vn++;
+            }
+            {
+                const float iv = shz_invf_fsrra(q1[2]);
+                const float x1 = 320.0f * rscale + scr_off + q1[0] * iv * focal * xsq * rscale;
+                const float y1 = 240.0f * rscale - q1[1] * iv * focal * rscale;
+                const float ddx = x1 - sx[vn - 1u], ddy = y1 - sy[vn - 1u];
+                if (ddx * ddx + ddy * ddy >= 0.25f) {
+                    sx[vn] = x1; sy[vn] = y1; inv[vn] = iv; vis_t[vn] = t1;
+                    dce_memcpy(vis_cam[vn], q1, 12);
+                    hw[vn] = shz_fmaxf(pc_wing_half_wu(t1) * focal * rscale * iv, shz_lerpf(1.8f, 2.8f, t1));
+                    vn++;
+                }
+            }
+            k++;
+            if (!in1) break;
+        }
+        if (vn < 2u) continue;
+        for (unsigned j = 0; j < vn; j++) {
+            float tx = 0.0f, ty = 0.0f;
+            if (j > 0u) {
+                const float dx = sx[j] - sx[j - 1u], dy = sy[j] - sy[j - 1u];
+                const float l2 = dx * dx + dy * dy;
+                if (l2 > 1.0e-4f) { const float il = shz_inv_sqrtf(l2); tx += dx * il; ty += dy * il; }
+            }
+            if (j + 1u < vn) {
+                const float dx = sx[j + 1u] - sx[j], dy = sy[j + 1u] - sy[j];
+                const float l2 = dx * dx + dy * dy;
+                if (l2 > 1.0e-4f) { const float il = shz_inv_sqrtf(l2); tx += dx * il; ty += dy * il; }
+            }
+            const float tl2 = tx * tx + ty * ty;
+            if (tl2 > 1.0e-4f) {
+                const float il = shz_inv_sqrtf(tl2);
+                nx[j] = -ty * il; ny[j] = tx * il;
+            } else {
+                nx[j] = 0.0f; ny[j] = 1.0f;
+            }
+            /* OpenCE contrail_fade (fade when perpendicular): sin(angle between 3D tangent and view ray) */
+            const unsigned ia = j > 0u ? j - 1u : 0u;
+            const unsigned ib = j + 1u < vn ? j + 1u : vn - 1u;
+            const float dx3 = vis_cam[ib][0] - vis_cam[ia][0];
+            const float dy3 = vis_cam[ib][1] - vis_cam[ia][1];
+            const float dz3 = vis_cam[ib][2] - vis_cam[ia][2];
+            const float xy2 = dx3 * dx3 + dy3 * dy3;
+            const float d3_2 = xy2 + dz3 * dz3;
+            const float sin_th = d3_2 > 1.0e-6f ? shz_saturatef(shz_sqrtf(xy2 * shz_invf(d3_2))) : 1.0f;
+            ang_fade[j] = shz_lerpf(0.80f, 1.0f, sin_th);
+        }
+        pc_wing_submit_feathered(sx, sy, inv, nx, ny, hw, vis_t, ang_fade, vn, c);
+    }
+}
+#endif
 static void draw_wing_ribbons(void) {
     if (!vehicle_ready) return;
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
@@ -27707,6 +28616,9 @@ static void draw_wing_ribbons(void) {
         const dcvh_type_t *t = v->created && v->type < VEHICLE_TYPES_MAX && v->type < vehicle_defs.type_count && vehicle_model[v->type] >= 0 ? &vehicle_defs.types[v->type] : NULL;
         if (!t || t->vehicle_type != DCVH_VEHICLE_ALIEN_FIGHTER || !energy_charge_near(v->com[0] - cam[0], v->com[1] - cam[1], v->com[2] - cam[2])) {   /* not a Banshee, gone, or beyond the glow range: nothing is sampled */
             wing_release(vi);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            pc_wing_release(vi);
+#endif
             continue;
         }
         vehsnd_in_t in;
@@ -27714,15 +28626,42 @@ static void draw_wing_ribbons(void) {
         /* #298 (b6 boots: no contrails on any Banshee but the d40 intro's): vehsound_sample leaves in.thrust at 0 (a scene ship gets it from vehsound_sample_path and the sound state), so function C
          * (vel / max x thrust, vehsound.c VEHSND_VEH_BOOST) was always negative and the gameplay ribbon never drew. The thrust: the pilot's forward control (OpenCE update_alien_fighter_physics_new reads the
          * driver's forward input), a path or AI ship without a driver: the forward share of its top speed (vs_derive_flight's throttle). HYPOTHESIS for the ramp: no trace of the thrust's easing yet, so the ribbon follows speed at once. */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        const float ctl_thr = (mp_mode && (vi == player_vehicle || (vehicle_ctl[vi].flags & VEHICLE_CTL_FLY))) ? shz_saturatef(vehicle_ctl[vi].throttle_i) : 0.0f;
+        in.thrust = shz_fmaxf(shz_fmaxf(shz_saturatef(v->throttle_i), ctl_thr), in.kinematic && in.max_fwd > 0.0f ? shz_saturatef(in.vel_forward * shz_invf(in.max_fwd) * (mp_mode ? 1.5f : 1.0f)) : 0.0f);
+#else
         in.thrust = shz_fmaxf(shz_saturatef(v->throttle_i), in.kinematic && in.max_fwd > 0.0f ? shz_saturatef(in.vel_forward * shz_invf(in.max_fwd)) : 0.0f);
+#endif
         const float c = shz_saturatef((vehsound_mode_value(VEHSND_VEH_BOOST, &in) - 0.1f) * 5.0f);   /* function C: bounds 0.1 .. 0.3, clip and normalise */
-        if (c <= 0.0f) { wing_release(vi); continue; }
+        if (c <= 0.0f) {
+            wing_release(vi);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            pc_wing_release(vi);
+#endif
+            continue;
+        }
         vehicle_pose_t vp;
         vehicle_node_pose(&vehicle_defs, v, &vp);   /* the pose only for a boosting Banshee in range */
-        const int ws = wing_slot(vi, 1);
-        if (ws < 0) continue;
         const model_t *m = &models[vehicle_model[v->type]];
         if (wing_marker[v->type].data != m->data) wing_marker_find(v->type, m);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (mp_mode) {
+            if (pc_banshee_lights[v->type].data != m->data) pc_banshee_lights_find(v->type, m);
+            const pc_banshee_lights_t *bl = &pc_banshee_lights[v->type];
+            const int pws = pc_wing_slot(vi, 1);
+            if (pws < 0) continue;
+            const unsigned n_tips = bl->n_back ? bl->n_back : (unsigned)wing_marker[v->type].n;
+            for (unsigned tip = 0; tip < n_tips && tip < 2u; tip++) {
+                const float *l = bl->n_back ? bl->wing_back[tip] : wing_marker[v->type].loc[tip];
+                float w[3];
+                for (int k = 0; k < 3; k++) w[k] = vp.origin[k] + vp.r[3 * k] * l[0] + vp.r[3 * k + 1] * l[1] + vp.r[3 * k + 2] * l[2];
+                pc_wing_tip_draw(pws, (int)tip, w, c);
+            }
+            continue;
+        }
+#endif
+        const int ws = wing_slot(vi, 1);
+        if (ws < 0) continue;
         for (int tip = 0; tip < wing_marker[v->type].n; tip++) {
             const float *l = wing_marker[v->type].loc[tip];
             float w[3];   /* world position: vp.r is row major, model -> world (thruster_cast) */
@@ -28498,6 +29437,71 @@ static void vtail_streaks(const vehicle_t *v, const vehicle_pose_t *vp, int mark
         }
     }
 }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static void pc_banshee_lights_draw(const vehicle_t *v, const vehicle_pose_t *vp) {
+    if (!mp_mode || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) return;
+    /* Retail banshee_mp.vehi: a out = unit a in = driver seat power (kinematic fighter does not tick v->seat_power[0]) */
+    const float seat = (v->driver >= 0 || v->pilot == VEH_PILOT_SEATED) ? 1.0f : 0.0f;
+    if (seat <= 0.0f || verts_left <= 48) return;
+    const model_t *m = &models[vehicle_model[v->type]];
+    if (pc_banshee_lights[v->type].data != m->data) pc_banshee_lights_find(v->type, m);
+    const pc_banshee_lights_t *bl = &pc_banshee_lights[v->type];
+    static const float wing_rgb[3] = { 1.0f, 0.463f, 0.067f };
+    for (unsigned i = 0; i < bl->n_wing && verts_left > 32; i++) {
+        const float *l = bl->wing[i];
+        float w[3], w_off[3], c[3];
+        for (int k = 0; k < 3; k++) w[k] = vp->origin[k] + vp->r[3 * k] * l[0] + vp->r[3 * k + 1] * l[1] + vp->r[3 * k + 2] * l[2];
+        coll_trace_t hit;
+        if (coll_trace_vision(w, view_eye, &hit)) continue;
+        const shz_vec3_t to_eye = shz_vec3_init(view_eye[0] - w[0], view_eye[1] - w[1], view_eye[2] - w[2]);
+        const float d2 = shz_vec3_magnitude_sqr(to_eye);
+        const float inv_d = d2 > 1.0e-4f ? shz_inv_sqrtf(d2) : 0.0f;
+        w_off[0] = w[0] + to_eye.x * inv_d * 0.045f;
+        w_off[1] = w[1] + to_eye.y * inv_d * 0.045f;
+        w_off[2] = w[2] + to_eye.z * inv_d * 0.045f;
+        to_camera(w_off, c);
+        if (c[2] <= near_z || c[2] >= 50.0f) continue;
+        const float fade = seat * vlight_strength(c[2], 0.0f, 50.0f);
+        if (fade <= 0.01f) continue;
+        vlight_feather = 0.88f; vlight_rim = 6u; vlight_flat = 1;
+        vlight_halo(c, 0.095f + 0.0028f * c[2], wing_rgb, fade * 0.20f);
+        vlight_feather = VLIGHT_FEATHER; vlight_rim = VLIGHT_RIM; vlight_flat = 0;
+        if (fx_sheet_ready(FX_SHEET_FLASH) && verts_left > 12) {
+            const float inv = shz_invf_fsrra(c[2]);
+            const float sx = 320.0f * rscale + scr_off + c[0] * inv * focal * xsq * rscale;
+            const float sy = 240.0f * rscale - c[1] * inv * focal * rscale;
+            const float core_px = shz_clampf((0.052f + 0.0014f * c[2]) * focal * rscale * inv, 1.8f, 13.0f);
+            const uint32_t core_argb = pack_rgb(0xff000000u, fade * 0.92f, fade * 0.48f, fade * 0.09f);
+            emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, core_px, core_argb);
+        }
+    }
+    if (bl->has_cockpit && fx_sheet_ready(FX_SHEET_FLASH) && verts_left > 12) {
+        const float *l = bl->cockpit;
+        float w[3], w_off[3], c[3];
+        for (int k = 0; k < 3; k++) w[k] = vp->origin[k] + vp->r[3 * k] * l[0] + vp->r[3 * k + 1] * l[1] + vp->r[3 * k + 2] * l[2];
+        coll_trace_t hit;
+        if (!coll_trace_vision(w, view_eye, &hit)) {
+            const shz_vec3_t to_eye = shz_vec3_init(view_eye[0] - w[0], view_eye[1] - w[1], view_eye[2] - w[2]);
+            const float d2 = shz_vec3_magnitude_sqr(to_eye);
+            const float inv_d = d2 > 1.0e-4f ? shz_inv_sqrtf(d2) : 0.0f;
+            w_off[0] = w[0] + to_eye.x * inv_d * 0.04f;
+            w_off[1] = w[1] + to_eye.y * inv_d * 0.04f;
+            w_off[2] = w[2] + to_eye.z * inv_d * 0.04f;
+            to_camera(w_off, c);
+            if (c[2] > near_z && c[2] < 7.0f) {
+                const float fade = seat * vlight_strength(c[2], 1.0f, 7.0f) * 0.55f;
+                if (fade > 0.01f) {
+                    const float inv = shz_invf_fsrra(c[2]);
+                    const float sx = 320.0f * rscale + scr_off + c[0] * inv * focal * xsq * rscale;
+                    const float sy = 240.0f * rscale - c[1] * inv * focal * rscale;
+                    const float cpx = shz_clampf(0.065f * focal * rscale * inv, 2.0f, 14.0f);
+                    emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, cpx, pack_rgb(0xff000000u, fade * 0.75f, fade * 0.18f, fade * 0.80f));
+                }
+            }
+        }
+    }
+}
+#endif
 /* #177 (2026-11-15): the ground pool is gone (one additive quad on the floor ahead of the lamps, 2026-11-08 .. b2: "the card we draw on the ground"). What
  * lights the ground is the spots themselves (vehicle_headlights_frame, OpenCE's `headlights light`), per vertex, on every preset, with the WEDGE round them (wedge_chunk). */
 static void draw_vehicle_lights(void) {
@@ -28509,6 +29513,14 @@ static void draw_vehicle_lights(void) {
         const vehicle_t *v = &vehicles.v[slot];
         if (!v->created || vehicle_outside_bsp(v) || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;
         const dcvh_type_t *t = &vehicle_defs.types[v->type];
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (t->vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER) {
+            vehicle_pose_t vp;
+            vehicle_node_pose(&vehicle_defs, v, &vp);
+            pc_banshee_lights_draw(v, &vp);
+            continue;
+        }
+#endif
         const float seat = v->seat_power[0] < 0.0f ? 0.0f : v->seat_power[0] > 1.0f ? 1.0f : v->seat_power[0];
         const float head = (t->marker_headlight >= 0 && vlamp_power[slot] > 0.0f) ? seat * vlamp_power[slot] : 0.0f;   /* b5: the player's switch (vlamps_tick), no longer the luminance switch */
         const float tail = (t->marker_taillight >= 0 && (v->flags & VEH_F_BRAKE)) ? 1.0f : 0.0f;
@@ -28988,6 +30000,11 @@ static void energy_history_reset(void) {
     dce_memset(wing_trail, 0, sizeof(wing_trail));
     dce_memset(wing_owner, 0, sizeof(wing_owner));
     dce_memset(wing_marker, 0, sizeof(wing_marker));   /* a new map loads other models: the marker cache is found again */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    dce_memset(pc_wing_hist, 0, sizeof(pc_wing_hist));
+    dce_memset(pc_wing_owner, 0, sizeof(pc_wing_owner));
+    dce_memset(pc_banshee_lights, 0, sizeof(pc_banshee_lights));
+#endif
     dce_memset(needle_last_dir, 0, sizeof(needle_last_dir));
 }
 
@@ -29059,6 +30076,9 @@ static void draw_projectiles(void) {
         const gameplay_projectile_t *p = &gameplay.projectiles[i];
         const wpn_projectile_def_t *d = p->active ? weapon_projectile(p->def) : NULL;
         if (!d || (d->render_class == WPN_RENDER_BULLET && !firefight_mode)) continue;   /* FIREFIGHT draws an actor's bullet too (a bullet is not drawn at all in the campaign) */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (pc_flame_proj_def(p->def)) continue;   /* Flamethrower visuals live in pc_flame (stream/cling/steam), not legacy bolt orbs */
+#endif
         if ((skull_nade_art >> (unsigned)i) & 1ull) continue;   /* #473: a skull grenade is the skull model (skull_art_sync), not the frag's card */
         float head[3], tail[3];
         for (int k = 0; k < 3; k++) head[k] = shz_lerpf(p->prev[k], p->pos[k], frac);
@@ -29069,6 +30089,19 @@ static void draw_projectiles(void) {
         }
         if (proj_tagged(d->tag)) {   /* #593: a tag with its own attachment effect draws its look from the tag (proj_att_update and the light volume): no streak, glow, pulse or energy shot */
             if (d->render_class == WPN_RENDER_GRENADE) draw_grenade_card(p, i, head);   /* the grenade's card (its equipment model) stays */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            if (pc_is_banshee_rod(d->tag)) {
+                const uint32_t before = verts_left;
+                energy_shot_k = 1.0f;
+                energy_shot_spin = -1.0f;
+                energy_shot_core_min = 4.5f;
+                energy_shot_halo_min = 10.5f;
+                draw_energy_shot(head, head, 0.14f, 0x38ff30u);
+                energy_shot_core_min = ENERGY_CORE_MIN_PX;
+                energy_shot_halo_min = ENERGY_HALO_MIN_PX;
+                energy_verts_used += before - verts_left;
+            }
+#endif
             draw_proj_light(i, d->tag, p, head);
             continue;
         }
@@ -29090,8 +30123,22 @@ static void draw_projectiles(void) {
         }
         /* 2026-10-30, "No tail. Unnecessary on Dreamcast. Only the needler needs it": a plasma bolt (the pistol's charged one, the rifle's, the Banshee's, the Ghost's, a turret's) is a glowing head only:
          * the campaign collapses its tail onto the head, so draw_energy_shot draws the end-on round glow. The needle, the shell, the mortar and FIREFIGHT's flat streak (ffb_tail_scale) are unchanged. */
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        const int pc_banshee_b = d->render_class == WPN_RENDER_BOLT && pc_is_banshee_bolt(d->tag);
+        const int pc_shade_b = d->render_class == WPN_RENDER_BOLT && pc_is_shade_bolt(d->tag);
+        const int pc_veh_bolt = pc_banshee_b || pc_shade_b;
+        const int head_only = !firefight_mode && d->render_class == WPN_RENDER_BOLT && !pc_veh_bolt;
+        float tail_length = speed > 1.0e-4f ? (firefight_mode ? ffb_tail_scale(campaign_tail) : campaign_tail) / speed : 0.0f;
+        if (pc_veh_bolt && speed > 1.0e-4f) {
+            const float want_wu = pc_shade_b ? 1.85f : 2.20f;
+            const float flown_wu = p->odometer + speed * frac;
+            const float clamp_wu = flown_wu < want_wu ? (flown_wu > 0.18f ? flown_wu : 0.18f) : want_wu;
+            tail_length = clamp_wu / speed;
+        }
+#else
         const int head_only = !firefight_mode && d->render_class == WPN_RENDER_BOLT;
         float tail_length = speed > 1.0e-4f ? (firefight_mode ? ffb_tail_scale(campaign_tail) : campaign_tail) / speed : 0.0f;
+#endif
         for (int k = 0; k < 3; k++) tail[k] = head_only ? head[k] : head[k] - p->vel[k] * tail_length;
         uint32_t argb;
         float size;
@@ -29100,6 +30147,21 @@ static void draw_projectiles(void) {
         } else if (d->render_class == WPN_RENDER_BOLT) {   /* plasma bolts: the exported light colour, the charged bolt larger; the shared energy shot (src/energy_glow.h) */
             size = bolt_core_wu(d);
             const uint32_t before = verts_left;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            if (pc_veh_bolt) {
+                size = pc_shade_b ? 0.068f : 0.064f;
+                energy_shot_k = 1.0f;
+                energy_shot_spin = -1.0f;
+                energy_shot_core_min = pc_shade_b ? 1.0f : 0.8f;
+                energy_shot_halo_min = pc_shade_b ? 2.2f : 1.6f;
+                draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, pc_shade_b ? 0.105f : 0.095f, pc_shade_b ? 0xffa048ffu : 0xff14a8ffu);
+                draw_energy_shot(head, tail, size, pc_shade_b ? 0x9838ffu : 0x109cffu);
+                energy_shot_k = 1.0f; energy_shot_spin = -1.0f;
+                energy_shot_core_min = ENERGY_CORE_MIN_PX; energy_shot_halo_min = ENERGY_HALO_MIN_PX;
+                energy_verts_used += before - verts_left;
+                continue;
+            }
+#endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #else
             const int fuel = fuel_rod_ground_def(p->def);   /* 2026-11-04: the ground fuel rod ball 2.5 x, floors 2.5 x, with a trail (not the Banshee's) */
@@ -29427,6 +30489,15 @@ static void att_bind(void) {
     for (uint32_t i = n; i < att_count; i++) att_em[i].light[0] = att_em[i].light[1] = att_em[i].light[2] = 1.0f;
     att_set.part_fn = att_part;
     att_set.part_user = NULL;
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_timb_mist_tag = 0;
+    if (mp_mode && map_info(map_current()) && map_info(map_current())->id && !strcmp(map_info(map_current())->id, "timberland")) {
+        for (uint32_t i = 0; i < att_set.count[FX_ATT_SPRITES]; i++) {
+            const char *sn = asset_tag_name(att_set.sprites[i].tag);
+            if (sn && strstr(sn, "waterfall_mist")) { pc_timb_mist_tag = att_set.sprites[i].tag; break; }
+        }
+    }
+#endif
     printf("ATT %lu emitters, %lu bound, %lu vehicle templates\n", (unsigned long)n - att_templates, (unsigned long)bound, (unsigned long)att_templates);
 }
 
@@ -29806,7 +30877,10 @@ static void att_update(float dt) {
     proj_att_update(dt, tier);
 #endif
     const unsigned cap = att_cap_by_tier[tier];
-    const float reach = att_reach_by_tier[tier] > 0.0f ? att_reach_by_tier[tier] : FAR_Z;
+    float reach = att_reach_by_tier[tier] > 0.0f ? att_reach_by_tier[tier] : FAR_Z;
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (mp_mode && pc_timb_mist_tag && reach < 40.0f) reach = 40.0f;
+#endif
     const uint32_t ticks = campaign_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
     uint16_t pick[ATT_PICK_MAX];
     float pick_d[ATT_PICK_MAX];
@@ -29902,9 +30976,14 @@ static void draw_fx(void) {
             float r = shz_clampf(p->rgb[0], 0.0f, 1.0f), g = shz_clampf(p->rgb[1], 0.0f, 1.0f), b = shz_clampf(p->rgb[2], 0.0f, 1.0f);
             if (add)   /* render_sprite.c build_sprite: a non alpha blend sprite's alpha is the fade alone (its colour alpha is not used) */
                 argb = 0xff000000u | ((uint32_t)(r * fade * 255.0f) << 16) | ((uint32_t)(g * fade * 255.0f) << 8) | (uint32_t)(b * fade * 255.0f);
-            else
-                argb = ((uint32_t)(shz_clampf(p->alpha * fade, 0.0f, 1.0f) * 255.0f) << 24) | ((uint32_t)(r * 255.0f) << 16) |
+            else {
+                float fa = p->alpha * fade;
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+                if (mp_mode && pc_timb_mist_tag && p->tag == pc_timb_mist_tag) fa *= 1.85f;
+#endif
+                argb = ((uint32_t)(shz_clampf(fa, 0.0f, 1.0f) * 255.0f) << 24) | ((uint32_t)(r * 255.0f) << 16) |
                        ((uint32_t)(g * 255.0f) << 8) | (uint32_t)(b * 255.0f);
+            }
         } else {
             hdr = &fx_hdr[p->sheet][add];
             if (add)   /* additive ignores alpha: fade the colour */
@@ -29935,6 +31014,210 @@ static void draw_fx(void) {
         frame_vertices += 4;
         frame_triangles += 2;
     }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (g_pc_fx_ready) {
+        const int fire_ok = fx_sheet_ready(FX_SHEET_FIRE);
+        const int smoke_ok = fx_sheet_ready(FX_SHEET_SMOKE);
+        const int flash_ok = fx_sheet_ready(FX_SHEET_FLASH);
+#if WPN_PC_KINDS == 2
+        const int flame_vent_ok = fx_sheet_ready(FX_SHEET_VENT);
+#endif
+        /* Flamethrower stream, wall-cling, actor burn & steam quads */
+        for (unsigned i = 0; i < PC_FLAME_MAX_PARTICLES && verts_left > 12; i++) {
+            const pc_flame_particle_t *p = &g_pc_flame.particles[i];
+            if (!(p->flags & PC_FLAME_PFLAG_LIVE)) continue;
+            pc_flame_quad_t q;
+            if (!pc_flame_eval_quad(p, &q)) continue;
+            const pvr_poly_hdr_t *hdr = NULL;
+            float uv[4];
+            int premul_add = q.additive ? 1 : 0;
+#if WPN_PC_KINDS == 2
+            if (q.sheet == PC_FLAME_SHEET_CLOUD_FIRE) {
+                hdr = pc_flame_fire_header(q.additive);
+                if (hdr) {
+                    pc_flame_sprite_uv(PC_FLAME_SHEET_CLOUD_FIRE, q.sprite_frame, uv);
+                    premul_add = 0;   /* pc_flame_fire_hdr[0/1] both read SRCALPHA */
+                } else if (fire_ok) {
+                    hdr = &fx_hdr[FX_SHEET_FIRE][q.additive ? 1 : 0];
+                    fx_sprite_uv(FX_SHEET_FIRE, q.sprite_frame % FX_VARIANTS, uv);
+                }
+            } else if (q.sheet == PC_FLAME_SHEET_SMOKE_WISP) {
+                hdr = (pc_flame_tag_smoke != UINT32_MAX) ? fx_tag_header(pc_flame_tag_smoke, 0, 0) : NULL;
+                if (hdr) {
+                    pc_flame_sprite_uv(PC_FLAME_SHEET_SMOKE_WISP, q.sprite_frame, uv);
+                } else if (smoke_ok) {
+                    hdr = &fx_hdr[FX_SHEET_SMOKE][0];
+                    fx_sprite_uv(FX_SHEET_SMOKE, q.sprite_frame % FX_VARIANTS, uv);
+                }
+            } else if (q.sheet == PC_FLAME_SHEET_VENT) {
+                if (flame_vent_ok) {
+                    hdr = &fx_hdr[FX_SHEET_VENT][1];
+                    pc_flame_sprite_uv(PC_FLAME_SHEET_VENT, q.sprite_frame, uv);
+                } else if (smoke_ok) {
+                    hdr = &fx_hdr[FX_SHEET_SMOKE][1];
+                    fx_sprite_uv(FX_SHEET_SMOKE, q.sprite_frame % FX_VARIANTS, uv);
+                }
+            } else if (flash_ok) {
+                hdr = &fx_hdr[FX_SHEET_FLASH][q.additive ? 1 : 0];
+                fx_sprite_uv(FX_SHEET_FLASH, 0, uv);
+            }
+#else
+            const unsigned sheet = q.additive ? FX_SHEET_FIRE : FX_SHEET_SMOKE;
+            if (q.additive ? fire_ok : smoke_ok) {
+                hdr = &fx_hdr[sheet][q.additive ? 1 : 0];
+                fx_sprite_uv(sheet, q.sprite_frame % FX_VARIANTS, uv);
+            }
+#endif
+            if (!hdr) continue;
+            const float dx = q.pos[0] - view_eye[0], dy = q.pos[1] - view_eye[1], dz = q.pos[2] - view_eye[2];
+            const float vx = shz_dot6f(dx, dy, dz, right_axis[0], right_axis[1], right_axis[2]);
+            const float vy = shz_dot6f(dx, dy, dz, up_axis[0], up_axis[1], up_axis[2]);
+            const float vz = shz_dot6f(dx, dy, dz, fwd_axis[0], fwd_axis[1], fwd_axis[2]);
+            const float s = q.half_size;
+            const float z_min = q.first_person ? (vz - s * 0.25f) : (vz - s);
+            if (z_min < near_z || vz > FAR_Z || shz_fabsf(vx) > (vz + s) * frustum_x + s || shz_fabsf(vy) > (vz + s) * frustum_y + s)
+                continue;
+            const float inv = shz_invf_fsrra(vz);
+            const float r = shz_saturatef(q.rgb[0]), g = shz_saturatef(q.rgb[1]), b = shz_saturatef(q.rgb[2]);
+            const float a = shz_saturatef(q.alpha);
+            const uint32_t argb = premul_add
+                ? (0xff000000u | ((uint32_t)(r * a * 255.0f) << 16) | ((uint32_t)(g * a * 255.0f) << 8) | (uint32_t)(b * a * 255.0f))
+                : (((uint32_t)(a * 255.0f) << 24) | ((uint32_t)(r * 255.0f) << 16) | ((uint32_t)(g * 255.0f) << 8) | (uint32_t)(b * 255.0f));
+            const shz_sincos_t spin = shz_sincosf(q.rot);
+            fx_quad_send(hdr, vx, vy, spin.cos * s, spin.sin * s, inv, uv, argb);
+            verts_left = verts_left > 4 ? verts_left - 4 : 0;
+            frame_vertices += 4;
+            frame_triangles += 2;
+        }
+        /* Flamethrower pilot flame glow */
+        if (g_pc_flame.pilot.active && flash_ok && verts_left > 12) {
+            const pc_flame_pilot_t *pl = &g_pc_flame.pilot;
+            const float dx = pl->pos[0] - view_eye[0], dy = pl->pos[1] - view_eye[1], dz = pl->pos[2] - view_eye[2];
+            const float vx = shz_dot6f(dx, dy, dz, right_axis[0], right_axis[1], right_axis[2]);
+            const float vy = shz_dot6f(dx, dy, dz, up_axis[0], up_axis[1], up_axis[2]);
+            const float vz = shz_dot6f(dx, dy, dz, fwd_axis[0], fwd_axis[1], fwd_axis[2]);
+            const float s = pl->radius;
+            if (vz - s >= near_z && vz <= FAR_Z && shz_fabsf(vx) <= (vz + s) * frustum_x + s && shz_fabsf(vy) <= (vz + s) * frustum_y + s) {
+                const float inv = shz_invf_fsrra(vz);
+                float uv[4];
+                fx_sprite_uv(FX_SHEET_FLASH, 0, uv);
+                const float a = shz_saturatef(pl->alpha);
+                const uint32_t argb = 0xff000000u
+                    | ((uint32_t)(shz_saturatef(pl->rgb[0]) * a * 255.0f) << 16)
+                    | ((uint32_t)(shz_saturatef(pl->rgb[1]) * a * 255.0f) << 8)
+                    | (uint32_t)(shz_saturatef(pl->rgb[2]) * a * 255.0f);
+                fx_quad_send(&fx_hdr[FX_SHEET_FLASH][1], vx, vy, s, 0.0f, inv, uv, argb);
+                verts_left = verts_left > 4 ? verts_left - 4 : 0;
+                frame_vertices += 4;
+                frame_triangles += 2;
+            }
+        }
+        /* Fuel Rod Gun plasma puffs (trail, fireball, energy cloud, overheat vent, muzzle) */
+        const int vent_ok = fx_sheet_ready(FX_SHEET_VENT);
+        for (unsigned i = 0; i < PC_FRG_MAX_PUFFS && verts_left > 12; i++) {
+            const pc_frg_puff_t *pf = &g_pc_frg.puffs[i];
+            if (!pf->active) continue;
+            pc_frg_puff_sample_t ps;
+            pc_frg_puff_eval(pf, &ps);
+            unsigned sheet = FX_SHEET_FIRE;
+            if (ps.kind == PC_FRG_PUFF_VENT && vent_ok) sheet = FX_SHEET_VENT;
+            else if (ps.kind == PC_FRG_PUFF_MUZZLE && flash_ok) sheet = FX_SHEET_FLASH;
+            else if (!ps.additive) sheet = FX_SHEET_SMOKE;
+            if (!fx_sheet_ready(sheet)) continue;
+            const float dx = pf->pos[0] - view_eye[0], dy = pf->pos[1] - view_eye[1], dz = pf->pos[2] - view_eye[2];
+            const float vx = shz_dot6f(dx, dy, dz, right_axis[0], right_axis[1], right_axis[2]);
+            const float vy = shz_dot6f(dx, dy, dz, up_axis[0], up_axis[1], up_axis[2]);
+            const float vz = shz_dot6f(dx, dy, dz, fwd_axis[0], fwd_axis[1], fwd_axis[2]);
+            const float s = ps.size;
+            if (vz - s < near_z || vz > FAR_Z || shz_fabsf(vx) > (vz + s) * frustum_x + s || shz_fabsf(vy) > (vz + s) * frustum_y + s)
+                continue;
+            const float inv = shz_invf_fsrra(vz);
+            float uv[4];
+            fx_sprite_uv(sheet, ps.kind == PC_FRG_PUFF_MUZZLE ? 0u : (i % FX_VARIANTS), uv);
+            const float r = shz_saturatef(ps.rgb[0]), g = shz_saturatef(ps.rgb[1]), b = shz_saturatef(ps.rgb[2]);
+            const float a = shz_saturatef(ps.alpha);
+            const uint32_t argb = ps.additive
+                ? (0xff000000u | ((uint32_t)(r * a * 255.0f) << 16) | ((uint32_t)(g * a * 255.0f) << 8) | (uint32_t)(b * a * 255.0f))
+                : (((uint32_t)(a * 255.0f) << 24) | ((uint32_t)(r * 255.0f) << 16) | ((uint32_t)(g * 255.0f) << 8) | (uint32_t)(b * 255.0f));
+            const shz_sincos_t spin = shz_sincosf(ps.rot);
+            fx_quad_send(&fx_hdr[sheet][ps.additive ? 1 : 0], vx, vy, spin.cos * s, spin.sin * s, inv, uv, argb);
+            verts_left = verts_left > 4 ? verts_left - 4 : 0;
+            frame_vertices += 4;
+            frame_triangles += 2;
+        }
+        /* Fuel Rod Gun glowing neon-green plasma orbs, tapered contrail ribbons & detonation core flashes */
+        if (flash_ok) {
+            float uv[4];
+            fx_sprite_uv(FX_SHEET_FLASH, 0, uv);
+            for (unsigned i = 0; i < PC_FRG_MAX_PROJS && verts_left > 16; i++) {
+                const pc_frg_proj_t *pr = &g_pc_frg.projs[i];
+                if (!pr->active) continue;
+                const float near_ramp = shz_clampf(0.38f + pr->odometer * 0.72f, 0.38f, 1.0f);
+                energy_shot_k = 0.95f;
+                energy_shot_spin = -1.0f;
+                energy_shot_core_min = 3.5f;
+                energy_shot_halo_min = 8.5f;
+                draw_energy_shot(pr->pos, pr->pos, PC_FRG_BOLT_CORE_WU * near_ramp, PC_FRG_BOLT_RGB);
+                energy_shot_k = 1.0f;
+                energy_shot_spin = -1.0f;
+                energy_shot_core_min = ENERGY_CORE_MIN_PX;
+                energy_shot_halo_min = ENERGY_HALO_MIN_PX;
+                if (pr->odometer > 0.45f) {
+                    const float *prev = pr->pos;
+                    const float inv_n = 1.0f / (float)PC_FRG_TRAIL_POINTS;
+                    for (unsigned t = 0; t < pr->trail_count && verts_left > 12; t++) {
+                        const float *cur = pr->trail[t];
+                        screen_pt_t sh, st;
+                        if (streak_screen(prev, cur, &sh, &st)) {
+                            const float seg_len = shz_vec2_magnitude(shz_vec2_init(st.x - sh.x, st.y - sh.y));
+                            if (seg_len >= 2.5f) {
+                                const float f0 = 1.0f - (float)t * inv_n;
+                                const float f1 = shz_fmaxf(1.0f - (float)(t + 1u) * inv_n, 0.12f);
+                                const float max_w = seg_len * 0.45f;
+                                const float w0 = shz_fminf(energy_clamp_px(PC_FRG_TRAIL_WIDTH_WU * 0.5f * f0 * focal * sh.inv * rscale, streak_min_px), max_w);
+                                const float w1 = shz_fminf(energy_clamp_px(PC_FRG_TRAIL_WIDTH_WU * 0.5f * f1 * focal * st.inv * rscale, streak_min_px * 0.5f), max_w);
+                                const uint32_t ta = 0xff000000u | energy_scale_rgb(PC_FRG_TRAIL_RGB, f0 * 0.78f);
+                                emit_streak_quad(FX_SHEET_FLASH, 1, &sh, &st, w0, w1, ta);
+                            }
+                        }
+                        prev = cur;
+                    }
+                }
+            }
+            /* Fuel Rod Gun & Banshee Bomb detonation core flash (retail flare h stealth cannon, no shock ring) */
+            for (unsigned i = 0; i < PC_FRG_MAX_BLASTS && verts_left > 12; i++) {
+                const pc_frg_blast_t *bl = &g_pc_frg.blasts[i];
+                if (!bl->active) continue;
+                pc_frg_blast_sample_t bs;
+                pc_frg_blast_eval(bl, &bs);
+                const float lift_c = bs.flash_radius * 0.55f;
+                const float dx = bl->pos[0] + bl->normal[0] * lift_c - view_eye[0];
+                const float dy = bl->pos[1] + bl->normal[1] * lift_c - view_eye[1];
+                const float dz = bl->pos[2] + bl->normal[2] * lift_c - view_eye[2];
+                const float vx = shz_dot6f(dx, dy, dz, right_axis[0], right_axis[1], right_axis[2]);
+                const float vy = shz_dot6f(dx, dy, dz, up_axis[0], up_axis[1], up_axis[2]);
+                const float vz = shz_dot6f(dx, dy, dz, fwd_axis[0], fwd_axis[1], fwd_axis[2]);
+                if (bs.flash_alpha > 0.01f && vz - bs.flash_radius * 0.5f >= near_z && vz <= FAR_Z) {
+                    const float vz_bias = shz_fmaxf(near_z, vz - bs.flash_radius * 0.25f);
+                    const float inv = shz_invf_fsrra(vz_bias);
+                    const float a = shz_saturatef(bs.flash_alpha * 0.88f);
+                    const uint32_t argb = 0xff000000u | ((uint32_t)(a * 140.0f) << 16) | ((uint32_t)(a * 255.0f) << 8) | (uint32_t)(a * 120.0f);
+                    fx_quad_send(&fx_hdr[FX_SHEET_FLASH][1], vx, vy, bs.flash_radius, 0.0f, inv, uv, argb);
+                    verts_left = verts_left > 4 ? verts_left - 4 : 0;
+                    frame_vertices += 4;
+                    frame_triangles += 2;
+                    if (verts_left > 8) {
+                        const uint32_t core_argb = 0xff000000u | ((uint32_t)(a * 215.0f) << 16) | ((uint32_t)(a * 255.0f) << 8) | (uint32_t)(a * 195.0f);
+                        fx_quad_send(&fx_hdr[FX_SHEET_FLASH][1], vx, vy, bs.flash_radius * 0.48f, 0.0f, inv, uv, core_argb);
+                        verts_left = verts_left > 4 ? verts_left - 4 : 0;
+                        frame_vertices += 4;
+                        frame_triangles += 2;
+                    }
+                }
+            }
+        }
+    }
+#endif
 #if !DCE_MULTIPLAYER
     flash_report();
 #endif
@@ -30037,23 +31320,42 @@ static void draw_decals(void) {
     if (!walk_mode || cinema_mode)
         return;
     const int scorch_ok = fx_sheet_ready(FX_SHEET_DECAL), blood_ok = fx_sheet_ready(FX_SHEET_SMOKE);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const pvr_poly_hdr_t *char_hdr = pc_flame_char_header();
+    const int char_ok = char_hdr != NULL;
+    const int max_pass = 3;
+    if (!scorch_ok && !blood_ok && !char_ok)
+        return;
+    float uvs[3][4];
+    uvs[2][0] = uvs[2][1] = 0.5f / 64.0f;
+    uvs[2][2] = uvs[2][3] = 1.0f - (0.5f / 64.0f);
+#else
+    const int max_pass = 2;
     if (!scorch_ok && !blood_ok)
         return;
     float uvs[2][4];
+#endif
     fx_sprite_uv(FX_SHEET_DECAL, 0, uvs[0]);
     fx_sprite_uv(FX_SHEET_SMOKE, 0, uvs[1]);
     /* F-DECAL-EDGE: both cells half a texel in (the scorch / bullet burn cell 0,0,.5,.5 read its neighbour at .5 and the wrap at 0; the blood's smoke cell the same,
      * the line showed on bullets and blasts): the decal quads only, fx_sprite_uv and every particle keep the full cell */
     scorch_uv_inset(uvs[0], fx_sheet_wh[FX_SHEET_DECAL][0], fx_sheet_wh[FX_SHEET_DECAL][1]);
     scorch_uv_inset(uvs[1], fx_sheet_wh[FX_SHEET_SMOKE][0], fx_sheet_wh[FX_SHEET_SMOKE][1]);
-    int hdr_sent = -1;   /* the header in the list: -1 none, 0 the scorch's, 1 the blood's */
-    /* two passes, the scorches then the blood: one header switch per frame at most (a pool-order loop switched for every scorch / blood change) */
-    for (int pass = 0; pass < 2; pass++)
+    int hdr_sent = -1;   /* the header in the list: -1 none, 0 scorch, 1 blood, 2 PC flame char */
+    /* passes: scorches (0), blood (1), optional PC flame char (2) */
+    for (int pass = 0; pass < max_pass; pass++)
     for (unsigned i = 0; i < FX_DECAL_MAX && verts_left > 12; i++) {
         const fx_decal_t *d = &fx_pool.d[i];
-        if (!d->live || d->blood != pass || !(pass ? blood_ok : scorch_ok))
+        if (!d->live || d->blood != pass)
             continue;
-        const float *uv = uvs[d->blood ? 1 : 0];
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (pass == 0 ? !scorch_ok : pass == 1 ? !blood_ok : !char_ok)
+            continue;
+#else
+        if (!(pass ? blood_ok : scorch_ok))
+            continue;
+#endif
+        const float *uv = uvs[pass];
         float fade = fx_decal_fade(d);
         if (fade <= 0.0f)
             continue;
@@ -30062,7 +31364,7 @@ static void draw_decals(void) {
         scorch_decal_frame(d->n, d->rot, tv, uv3);   /* the frame scorch_fit tested the corners in */
         const float tx = tv[0], ty = tv[1], tz = tv[2], ux = uv3[0], uy = uv3[1], uz = uv3[2];
         float s = d->radius, lift = 0.012f;
-        if (d->blood) {   /* Cortana 11-07: two splats at one depth swap their blend order (shimmer); the newer one 0.001 wu higher, the age within the ring's last 8 (max +0.007 wu); a scorch's multiply has no order */
+        if (d->blood == 1) {   /* Cortana 11-07: two splats at one depth swap their blend order (shimmer); the newer one 0.001 wu higher, the age within the ring's last 8 (max +0.007 wu); a scorch's multiply has no order */
             const unsigned cap = fx_pool.decal_cap && fx_pool.decal_cap <= FX_DECAL_MAX ? fx_pool.decal_cap : FX_DECAL_MAX;
             lift += 0.001f * (float)(((i + cap - fx_pool.decal_next % cap) % cap) & 7u);
         }
@@ -30074,8 +31376,8 @@ static void draw_decals(void) {
         uint32_t base = (uint32_t)(fade * DECAL_NEUTRAL * 255.0f + 0.5f), off = (uint32_t)((1.0f - fade) * 127.5f + 0.5f);
         uint32_t argb = 0xff000000u | base << 16 | base << 8 | base;
         uint32_t oargb = off << 16 | off << 8 | off;
-        if (d->blood) {   /* a body hit's splat (fx_blood_decal): the smoke sprite alpha blended in the deca colour, its alpha the fade (the tags' own splat bitmaps
-                           * are 128 x 128 each, a VRAM cost per species: Dreamcast departure); a double multiply would tint the sheet's grey square too */
+        if (d->blood == 1) {   /* a body hit's splat (fx_blood_decal): the smoke sprite alpha blended in the deca colour, its alpha the fade (the tags' own splat bitmaps
+                                * are 128 x 128 each, a VRAM cost per species: Dreamcast departure); a double multiply would tint the sheet's grey square too */
             argb = (uint32_t)(fade * 255.0f + 0.5f) << 24 | (uint32_t)d->rgb[0] << 16 | (uint32_t)d->rgb[1] << 8 | d->rgb[2];
             oargb = 0;
         }
@@ -30093,7 +31395,12 @@ static void draw_decals(void) {
         if (!visible)
             continue;
         if (hdr_sent != d->blood) {
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            const pvr_poly_hdr_t *use_hdr = d->blood == 2 ? char_hdr : &fx_hdr[d->blood == 1 ? FX_SHEET_SMOKE : FX_SHEET_DECAL][0];
+            pvr_prim(use_hdr, sizeof(*use_hdr));
+#else
             pvr_prim(&fx_hdr[d->blood ? FX_SHEET_SMOKE : FX_SHEET_DECAL][0], sizeof(fx_hdr[0][0]));
+#endif
             hdr_sent = d->blood;
         }
         for (int k = 0; k < 4; k++) {
@@ -30607,6 +31914,9 @@ static void draw_plasma_floor(void) {
         for (int i=0;i<GP_MAX_PROJECTILES;i++) {
             const gameplay_projectile_t *p=&gameplay.projectiles[i];
             const wpn_projectile_def_t *d=p->active ? weapon_projectile(p->def) : NULL;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            if (d && pc_flame_proj_def(p->def)) continue;
+#endif
             const int needle = d && needle_candidate(d->render_class, d->area_cutoff);   /* the needle's pink floor light shares these slots (no new cap) */
             const int grenade = d && d->render_class == WPN_RENDER_GRENADE && d->light_rgb565;   /* #470: a thrown or landed grenade (the projectile tag's light: frag warm, plasma cyan) until it goes off */
             if (!d || (!needle && !grenade && (d->render_class != WPN_RENDER_BOLT || !d->light_rgb565))) continue;
@@ -31430,8 +32740,16 @@ static void draw_detail(void) {
         prof_hero_detail += share - verts_left;
         verts_left += kept;
     }
-    detail_fade_p = detail_fade_for(detail_far);
-    const int world = detail_far > 0.0f || bump_far > 0.0f || flow_materials;   /* DETAIL DISTANCE and BUMP MAP both OFF: the Chief alone, and any flowing water */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_PC_KINDS == 2
+    const int pc_det_only = level_map_is_pc() && detail_far <= 0.0f;
+    const float eff_detail_far = pc_det_only ? PC_TERRAIN_DETAIL_FAR : detail_far;
+    uint32_t pc_det_verts = 0;
+#else
+    const int pc_det_only = 0;
+    const float eff_detail_far = detail_far;
+#endif
+    detail_fade_p = detail_fade_for(eff_detail_far);
+    const int world = eff_detail_far > 0.0f || bump_far > 0.0f || flow_materials;   /* DETAIL DISTANCE and BUMP MAP both OFF: the Chief alone, and any flowing water */
     uint32_t avail = verts_left > DETAIL_RESERVE ? verts_left - DETAIL_RESERVE : 0;
     if (avail > NM_UNIT_BUDGET + 6)
         avail = NM_UNIT_BUDGET + 6;
@@ -31443,7 +32761,7 @@ static void draw_detail(void) {
     if (detail_far > 0.0f)
         draw_model_detail(0);   /* objects first: they are the nearer, smaller set (rocks, trunks) */
     detail_xf_chunk = NULL;   /* draw_part reused xf */
-    const float detail_far_sq = detail_far * detail_far;
+    const float detail_far_sq = eff_detail_far * eff_detail_far;
 #if TORCH_BUMP
     torch_muzzle_frame();   /* F-TORCH-BUMP-ROLLOUT: the player's muzzle light, once a frame */
 #endif
@@ -31483,7 +32801,19 @@ static void draw_detail(void) {
         for (int l = 0; l < 2 && verts_left > 6; l++) {
             const bsp_detail_layer *layer = &detail_layers[c->material * 2 + l];
             int is_bump = (layer->func & DETAIL_LAYER_BUMP) != 0;
-            float layer_far = is_bump ? bump_far : wrow && l == 0 ? flow_far : detail_far;
+            const int pc_l0 = pc_det_only && !is_bump && !(wrow && l == 0);
+            float layer_far;
+            if (pc_l0) {
+                if (l != 0 || !pc_terrain_detail_layer(c->material))
+                    continue;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_PC_KINDS == 2
+                if (pc_det_verts >= PC_DETAIL_VERTEX_BUDGET)
+                    continue;
+#endif
+                layer_far = eff_detail_far;
+            } else {
+                layer_far = is_bump ? bump_far : wrow && l == 0 ? flow_far : detail_far;
+            }
 #if TORCH_BUMP
             int torch_layer = 0;
             if (is_bump && torch_bump_map) {   /* F-TORCH-BUMP-ROLLOUT: bump_far (the loop's cut) is the larger of the torch's and a10's monitors screen's: each layer keeps its OWN distance and fade */
@@ -31529,6 +32859,10 @@ static void draw_detail(void) {
 #if DCE_MULTIPLAYER
             if (l == 1)
                 shade_verts += verts_before - verts_left;
+#if WPN_PC_KINDS == 2
+            if (pc_l0)
+                pc_det_verts += verts_before - verts_left;
+#endif
 #endif
             drawn0 |= l == 0;
             bump_parameters = 0;
@@ -31687,6 +33021,11 @@ static void draw_world_reflections(void) {
     const float reach = matcap && matcap_cap < reflection_reach ? matcap_cap : reflection_reach;
     world_env_fade = detail_fade_init(reach);
     const float far_sq = reach * reach;
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (mp_mode && (pc_ice_shader[0] != UINT32_MAX || pc_ice_shader[1] != UINT32_MAX || pc_ice_shader[2] != UINT32_MAX || pc_ice_shader[3] != UINT32_MAX))
+        pc_ice_sun_dir(pc_ice_sun);
+    pc_ice_active = 0;
+#endif
     uint32_t xf_left = budget, cut_k = UINT32_MAX, k;
     for (k = 0; k < chunk_order_count && verts_left > 6; k++) {
         if (chunk_order[k].d > far_sq)
@@ -31700,6 +33039,15 @@ static void draw_world_reflections(void) {
         draw_world_env = &world_env[c->material];
         env_shade_init(&world_env_shade, draw_world_env->perp, draw_world_env->perp_brightness,
                        draw_world_env->para, draw_world_env->para_brightness, 1.0f, 1.0f, 1.0f, 1.0f);
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        pc_ice_active = 0;
+        if (mp_mode) {
+            const uint32_t msh = materials[c->material].shader;
+            if (msh == pc_ice_shader[0]) { pc_ice_params_get(PC_ICE_GROUND, &pc_ice_cur); pc_ice_active = 1; }
+            else if (msh == pc_ice_shader[1] || msh == pc_ice_shader[3]) { pc_ice_params_get(PC_ICE_PATCHES, &pc_ice_cur); pc_ice_active = 1; }
+            else if (msh == pc_ice_shader[2]) { pc_ice_params_get(PC_ICE_CAVES, &pc_ice_cur); pc_ice_active = 1; }
+        }
+#endif
         if (matcap) {
             if (c->vertex_count > xf_left) { cut_k = k; break; }   /* the transform budget: this chunk and everything past it go without */
             matcap_probe = env_probe_for(entry);
@@ -31730,6 +33078,9 @@ static void draw_world_reflections(void) {
         }
         else if (xf_left * 5 > budget) matcap_cap = matcap_cap >= reflection_reach ? 1e30f : matcap_cap + 0.1f * (reflection_reach - matcap_cap) + 0.05f;
     }
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_ice_active = 0;
+#endif
     world_env_mode = 0;
     strip_z_scale = emit_z_scale = 1.0f;
     draw_world_env = NULL;
@@ -31981,6 +33332,9 @@ static int og_map_kind(void) {
      * water part (census of every sky): a30 skydusk0 z -65, skydusk1 z -87, Damnation mp_dusk z -54, b30 clear afternoon z 0; none anywhere else. */
     if (mp_mode != 0 && mi && mi->id && !strcmp(mi->id, "damnation")) return 3;
     if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "b30")) return 4;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (mp_mode != 0 && mi && mi->id && !strcmp(mi->id, "deathisland")) return 5;
+#endif
     return 0;
 }
 /* Zanzibar's sky, the OCEAN image only (2026-11-19 ask: ONLY Zanzibar): the sky's cloud composite is replaced by the 512 px ARGB4444 copy in sky_zanzibar.bin (the pak's own is 256 px VQ, drawn at 128 in a
@@ -32018,7 +33372,8 @@ static void og_sun_set(void) {   /* SUN rows: (cos el cos az, cos el sin az, sin
 }
 /* A translucent chunk whose box is flat at the sea level (Zanzibar: the untextured sea plane, material 0, and the shore foam layer, material 26). */
 static inline int og_sea_chunk(const bsp_chunk *c) {
-    return materials[c->material].kind != 0 && c->hi[2] - c->lo[2] < 0.02f && shz_fabsf(c->lo[2] - og_sky.sea_z) < 0.05f;
+    const float tol = og_map == 5 ? 0.20f : 0.05f;
+    return materials[c->material].kind != 0 && c->hi[2] - c->lo[2] < tol && shz_fabsf(c->lo[2] - og_sky.sea_z) < tol;
 }
 /* The shore field: every flat sea-level chunk WITH a texture is the foam layer; its triangles (strips, convert_bsp.py strip_indices) are marked, then the distance transform. */
 static void og_shore_build(void) {
@@ -32027,7 +33382,8 @@ static void og_shore_build(void) {
     og_p.shore = NULL;
     for (uint32_t k = 0; k < counts[2]; k++) {
         const bsp_chunk *c = &chunks[k];
-        if (!og_sea_chunk(c) || materials[c->material].base == WPN_NONE) continue;
+        const int shore_ok = og_map == 5 ? (surf_row(c->material) != NULL) : (og_sea_chunk(c) && materials[c->material].base != WPN_NONE);
+        if (!shore_ok) continue;
         lo[0] = c->lo[0] < lo[0] ? c->lo[0] : lo[0]; lo[1] = c->lo[1] < lo[1] ? c->lo[1] : lo[1];
         hi[0] = c->hi[0] > hi[0] ? c->hi[0] : hi[0]; hi[1] = c->hi[1] > hi[1] ? c->hi[1] : hi[1];
         n++;
@@ -32037,7 +33393,8 @@ static void og_shore_build(void) {
     if (!og_shore_buf || !ocean_shore_begin(&og_shore, og_shore_buf, lo, hi)) { printf("OCEAN GALLERY: no RAM for the %u B shore field\n", OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE); return; }
     for (uint32_t k = 0; k < counts[2]; k++) {
         const bsp_chunk *c = &chunks[k];
-        if (!og_sea_chunk(c) || materials[c->material].base == WPN_NONE) continue;
+        const int shore_ok = og_map == 5 ? (surf_row(c->material) != NULL) : (og_sea_chunk(c) && materials[c->material].base != WPN_NONE);
+        if (!shore_ok) continue;
         const uint16_t *idx = indices + c->first_index, *end = idx + c->index_count;
         while (idx < end) {
             const unsigned len = bsp_strips ? *idx++ : (unsigned)(end - idx);
@@ -32157,7 +33514,7 @@ static int og_vram(int kind) {
     c.txr.env = PVR_TXRENV_MODULATE;
     c.txr.uv_clamp = PVR_UVCLAMP_UV;
     pvr_poly_compile(&og_hdr, &c);
-    printf("OCEAN GALLERY: %s, water %u triangles (DEBUG panel 200..%u), env %ux%u RGB565 %u KB, sea level %d.%02d wu%s\n", kind == 2 ? (campaign.state.bsp == 1 ? "a30_b" : "a30_a") : kind == 3 ? "Damnation" : kind == 4 ? "b30" : "Zanzibar", (unsigned)OCEAN_TRIS, (unsigned)OCEAN_TRIS_MAX, og_env, og_env,
+    printf("OCEAN GALLERY: %s, water %u triangles (DEBUG panel 200..%u), env %ux%u RGB565 %u KB, sea level %d.%02d wu%s\n", kind == 2 ? (campaign.state.bsp == 1 ? "a30_b" : "a30_a") : kind == 3 ? "Damnation" : kind == 4 ? "b30" : kind == 5 ? "Death Island" : "Zanzibar", (unsigned)OCEAN_TRIS, (unsigned)OCEAN_TRIS_MAX, og_env, og_env,
            (unsigned)(og_env * og_env * 2 / 1024), (int)og_sky.sea_z, (int)(shz_fabsf(og_sky.sea_z) * 100.0f) % 100, og_band_k > 0.0f ? ", in the sky depth band" : "");
     printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
 #if SERIAL_VERBOSE   /* a PARITYTEST row: compiled out of release images */
@@ -32180,13 +33537,17 @@ static int og_prepare(void) {
     og_state = 2;
     const int kind = og_map_kind();
     if (!kind || !og_buf_get()) return 0;   /* og_state stays 2: no grid, no ocean (the map draws as without it) */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (kind == 5) ocean_sky_deathisland(&og_sky);
+    else
+#endif
     if (kind == 2 || kind == 3) ocean_sky_a30(&og_sky); else ocean_sky_zanzibar(&og_sky);   /* the dusk seeds for a30 and Damnation (the same dusk fog), the clear afternoon's for Zanzibar and b30 */
     og_env = kind >= 2 ? 64u : OCEAN_ENV;   /* a30: 64 x 64 = 8 KB (the Parity gate: the water paid 15 KB net of the lazy reserve at 128); a reflection of a dusk sea is soft anyway */
     static uint8_t og_def_bsp = 255;
     const unsigned a30_b = kind == 2 && campaign.state.bsp == 1;   /* a30_a (0) and a30_b (1) each start with their own tuned values */
     if (!og_p_set || og_map != kind || (kind == 2 && og_def_bsp != (uint8_t)a30_b)) {   /* the map's own start: the defaults, the shore field, the sun rows from its sky */
         ocean_params_default(&og_p); og_p_set = 1; og_map = (uint8_t)kind; og_sea_off = 0.0f; og_def_bsp = (uint8_t)a30_b;
-        if (kind == 2 || kind == 3) { og_p.mesh_width = 1.6f; og_band_on = 1; }   /* a30 and Damnation: wider, the mesh edge showed at the right (b11) */
+        if (kind == 2 || kind == 3) { og_p.mesh_width = 1.6f; og_band_on = 1; }   /* a30, Damnation: wider, the mesh edge showed at the right (b11) */
         og_sun_az = (int)(shz_atan2f(og_sky.sun[1], og_sky.sun[0]) * (180.0f / SHZ_F_PI) + 360.5f) % 360;
         og_sun_el = (int)(shz_asinf(og_sky.sun[2]) * (180.0f / SHZ_F_PI) + 0.5f);
         og_shore_build();
@@ -32207,18 +33568,28 @@ static int og_prepare(void) {
                 og_sea_off = 9.46f;   /* SEA LEVEL -77.90 wu = the sky model's own water plane -87.36 + 9.46: the plane stays the model's, the row's offset starts at +9.46 (what she set on the panel) */
             }
         }
-        if (kind == 1 || kind == 4) {   /* Zanzibar: her tuned values (b11 photo, 2026-11-19), the start of every match of this image; b30 (the same clear afternoon family) starts from them too */
+        if (kind == 1 || kind == 4) {   /* Zanzibar / b30 clear afternoon tuning (byte-untouched on vanilla) */
             og_p.tris = 792; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 1.3f; og_p.fresnel_power = 6.0f; og_p.env_mix = 0.8f; og_p.horizon_lift = 4.0f; og_p.body_gain = 4.0f;
             og_p.glint_width = 140.0f; og_p.glint_strength = 0.8f; og_p.transmission = 1.0f; og_p.wave_scale = 2.5f; og_p.swell = 1.0f; og_p.ripple = 0.6f; og_p.ripple_speed = 0.7f;
             og_p.wave_dir = 278.0f; og_p.ripple_dir = 98.0f; og_p.calm_width = 16.0f; og_p.calm_strength = 1.0f; og_p.near_wave = 1.0f; og_p.offshore_wave = 4.0f;
             og_sun_az = 9; og_sun_el = 40; og_sun_set(); og_sea_off = kind == 4 ? 0.0f : -0.25f; og_lift_cm = 60; og_fog = 1; og_env_mode = 1;
             if (kind == 4) { og_sun_az = 50; og_sun_el = 69; og_sun_set(); }   /* b30's sky light: yaw 0.8727 rad, pitch 1.2043 rad (sun_glow.c) */
         }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (kind == 5) {   /* Death Island: sea_z 1.576 wu clears underwater bed <=1.562 while keeping 100% of waves >=1.583 */
+            pc_deathisland_ocean_params(&og_p, &og_sea_off, &og_lift_cm);
+            og_sun_az = PC_WATER_DEATHISLAND_SUN_AZ_DEG; og_sun_el = PC_WATER_DEATHISLAND_SUN_EL_DEG; og_sun_set();
+            og_fog = 1; og_env_mode = 1;
+        }
+#endif
     } else og_sun_set();
     /* The sky model's own water plane (tag units = wu) is the default SEA LEVEL, every prepare (the seeds set their own each time): a30_a -64.95, a30_b -87.36, Damnation -53.70, b30 0 (a sheet round the origin). */
     if (kind == 2) og_sky.sea_z = a30_b ? -87.36f : -64.95f;   /* the models' own water planes: a30_a -64.955, a30_b -87.364, Damnation -53.695 (the baked sky blobs, mean z of the water part) */
     else if (kind == 3) og_sky.sea_z = -53.70f;
     else if (kind == 4) { og_sky.sea_z = 0.0f; og_sky.horizon[0] = 158.0f / 255.0f; og_sky.horizon[1] = 162.0f / 255.0f; og_sky.horizon[2] = 205.0f / 255.0f; }   /* b30's outdoor fog colour */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    else if (kind == 5) { og_sky.sea_z = PC_WATER_DEATHISLAND_SEA_Z; }
+#endif
     og_band_k = 0.0f;
     if (kind == 2 || kind == 3) {   /* a30: the sea is the sky model's water (a sky part at infinity): the water takes its place in the sky's depth order, over the sky's water part and under its ground part */
         og_band_k = og_band_on ? og_band_order() : 0.0f;   /* default WORLD depths: the SEA LEVEL row then shows */
@@ -32349,7 +33720,7 @@ static void og_values_lines(char out[2][128]) {
 static void og_values_print(void) {
     char v[2][128];
     og_values_lines(v);
-    printf("OCEAN VALUES (%s): %s %s\n", og_map == 2 ? "a30" : og_map == 3 ? "damnation" : og_map == 4 ? "b30" : "zanzibar", v[0], v[1]);
+    printf("OCEAN VALUES (%s): %s %s\n", og_map == 2 ? "a30" : og_map == 3 ? "damnation" : og_map == 4 ? "b30" : og_map == 5 ? "deathisland" : "zanzibar", v[0], v[1]);
 }
 static void og_panel_draw(void) {
     if (!DEV_OVERLAYS || og_state != 1 || !og_panel) return;
@@ -32374,7 +33745,12 @@ static void og_panel_draw(void) {
 }
 /* The chunks the water replaces: the flat sea-level plane WITHOUT a texture (Zanzibar's material 0). The shore foam layer (textured) draws over the water, b9 spec. */
 static inline int og_skip_chunk(const bsp_chunk *c) {
-    return og_state == 1 && og_map == 1 && og_sea_chunk(c) && materials[c->material].base == WPN_NONE;   /* Zanzibar's untextured sea plane only: a30's river sheets (tag 3151, textured) and every other chunk always draw, whatever the sea level */
+    if (og_state != 1) return 0;
+    if (og_map == 1) return og_sea_chunk(c) && materials[c->material].base == WPN_NONE;   /* Zanzibar's untextured sea plane only */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (og_map == 5) return water_row(c->material) != NULL;   /* Death Island: dynamic ocean replaces BSP water + distant water while waves surf_row draws over it */
+#endif
+    return 0;
 }
 /* The ocean bed's loudness at the camera (ambient_view_t sea_gain): x 1.6 at the shore layer, down to x 0.5 by 8 calm widths out (the bed is the Halo CE medium surf loop, track gain 0.5); 0 = unset (not this map / no layer). Zanzibar's own bed (the Halo 2 zanzibar lsnd, 27 KB, resident) is the sea. */
 static float og_sea_gain(void) {
@@ -32549,7 +33925,24 @@ static void draw_list(int translucent) {
         tint_src = translucent || srow ? NULL : header;   /* surf layer B reuses layer A's colours */
 #endif
         chunk_flash_d = chunk_order[k].d;
-        if (srow) { surf_slide(srow, 0); surf_xf_chunk = NULL; }
+        if (srow) {
+            surf_slide(srow, 0); surf_xf_chunk = NULL;
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            pc_flow_kind = 0;
+            if (mp_mode && (srow->flags & FLOW_ROW)) {
+                const uint32_t msh = materials[c->material].shader;
+                if (msh == pc_timb_wf_shader) {
+                    pc_flow_kind = 1;
+                    pc_timberland_waterfall_eval(fx_time, &pc_wf_frame);
+                    pc_waterfall_baked_uv_offset(&pc_wf_frame, 0, &surf_u, &surf_v);
+                } else if (msh == pc_timb_stream_shader) {
+                    pc_flow_kind = 2;
+                    pc_timberland_stream_eval(fx_time, &pc_st_frame);
+                    pc_stream_baked_uv_offset(&pc_st_frame, &surf_u, &surf_v);
+                }
+            }
+#endif
+        }
 #if TINT_ON
         const uint64_t tint_t0 = tint_begin();
 #endif
@@ -32558,12 +33951,71 @@ static void draw_list(int translucent) {
 #if TINT_ON
         tint_end(c, tint_t0);
 #endif
-        if (srow && surf_layers > 1 && !(srow->flags & FLOW_ROW) && verts_left > 6) {   /* layer B over A, no second transform; a flowing sheet is one layer (one OpenCE pass) */
+        if (srow && (surf_layers > 1
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            || pc_flow_kind != 0
+#endif
+            ) && (!(srow->flags & FLOW_ROW) || srow->perp[2] != 0.0f || srow->para[0] != 0.0f
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            || pc_flow_kind == 2
+#endif
+            ) && verts_left > 6) {   /* layer B over A (or dual-layer Timberland waterfall/stream additive sheen), no second transform */
             surf_slide(srow, 1);
+            const pvr_poly_hdr_t *layer_b_hdr = header;
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            pvr_poly_hdr_t flow_add_hdr;
+            if (pc_flow_kind == 1) {
+                pc_waterfall_baked_uv_offset(&pc_wf_frame, 1, &surf_u, &surf_v);
+                if (flowing && t) {
+                    pvr_poly_cxt_t fc;
+                    entry_cxt(&fc, PVR_LIST_TR_POLY, &entries[material_texture[c->material]], t->mem, 5u);
+                    fc.gen.culling = PVR_CULLING_NONE;
+                    fc.depth.write = PVR_DEPTHWRITE_DISABLE;
+                    fc.blend.src = PVR_BLEND_SRCALPHA;
+                    fc.blend.dst = PVR_BLEND_ONE;
+                    pvr_poly_compile(&flow_add_hdr, &fc);
+                    layer_b_hdr = &flow_add_hdr;
+                }
+            } else if (pc_flow_kind == 2) {
+                pc_stream_baked_uv_offset(&pc_st_frame, &surf_u, &surf_v);
+                surf_v = shz_fractf(surf_v * 1.35f + 0.37f);
+                if (flowing && t) {
+                    pvr_poly_cxt_t fc;
+                    entry_cxt(&fc, PVR_LIST_TR_POLY, &entries[material_texture[c->material]], t->mem, 5u);
+                    fc.gen.culling = PVR_CULLING_NONE;
+                    fc.depth.write = PVR_DEPTHWRITE_DISABLE;
+                    fc.blend.src = PVR_BLEND_SRCALPHA;
+                    fc.blend.dst = PVR_BLEND_ONE;
+                    pvr_poly_compile(&flow_add_hdr, &fc);
+                    layer_b_hdr = &flow_add_hdr;
+                }
+            }
+#endif
             surf_xf_chunk = c;
-            prim_world(header);
+            prim_world(layer_b_hdr);
             draw_chunk_ranked(c);
         }
+#if OCEAN_GALLERY && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        pc_flow_kind = 0;
+#endif
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (translucent && !srow && pc_tp_dust_tex >= 0 && materials[c->material].shader == pc_tp_shield_shader && verts_left > 24) {
+            gpu_texture *dt = texture_land(pc_tp_dust_tex);
+            if (dt) {
+                surf_xf_chunk = c;
+                surf_u = shz_fmodf(-fx_time * 0.25f, 1.0f);
+                surf_v = shz_fmodf(fx_time * 0.125f, 1.0f);
+                prim_world(GPU_TEXTURE_HDR(dt, add));
+                draw_chunk_ranked(c);
+                if (verts_left > 16) {
+                    surf_u = shz_fmodf(fx_time * (1.0f / 11.0f), 1.0f);
+                    surf_v = shz_fmodf(-fx_time * (1.0f / 3.0f), 1.0f);
+                    prim_world(GPU_TEXTURE_HDR(dt, add));
+                    draw_chunk_ranked(c);
+                }
+            }
+        }
+#endif
         surf_xf_chunk = NULL;
         surf_u = surf_v = 0.0f;
         chunk_flash_d = 0.0f;
@@ -34956,8 +36408,8 @@ static void draw_weapon_effects(void) {
     const int gunning = campaign_mode && player_vehicle >= 0 && !player_seat_fire && vehicle_gun_hud(player_vehicle, &vh);
 #endif
     if (gunning) {   /* hud_weapon.c :1913-2090: a gunner seat shows the vehicle weapon's HUD (reticle, heat or ammo), a driver or passenger seat none */
-        f.veh_weapon = vh.record + 1; f.mag = vh.mag; f.mag_capacity = vh.mag_max; f.reserve = 0; f.heat = vh.heat; f.overheated = vh.overheated; f.age = 0.0f;
-        f.can_fire = !vh.overheated; f.reloading = 0; f.trigger_held = hud_trigger;
+        f.veh_weapon = vh.record + 1; f.mag = vh.mag; f.mag_capacity = vh.mag_max; f.reserve = vh.reserve; f.heat = vh.heat; f.overheated = vh.overheated; f.age = 0.0f;
+        f.can_fire = !vh.overheated && !vh.reloading; f.reloading = vh.reloading; f.trigger_held = hud_trigger;
     }
     f.seat_no_crosshair = !gunning && campaign_mode && campaign_armed && player_vehicle >= 0 && !player_seat_fire;   /* the Chief carries weapons (campaign_armed): the empty-handed crosshair is only for the cryo tutorial. Not wired: the gunner seat's vehicle weapon HUD (reticle, heat) */
     if (CARRIER_HAND_VIEW()) f.seat_no_crosshair = 1;   /* no reticle: its hud interface is null */
@@ -36309,7 +37761,7 @@ static void gsky_load(int sky) {
 #if OCEAN_GALLERY
             {   uint32_t sf = 0;   /* a30's OCEAN image: the water part is the sea the ocean module draws instead: no part, no texture upload (4,096 B for 'water dusk') */
                 dce_memcpy(&sf, sh + 12, 4);
-                if ((sf & MODEL_SHADER_SKY_WATER) && og_map_kind() >= 2 && !og_keep_sky_water) {   /* a30, Damnation, b30: the ocean is the sea (F-OCEAN-SKYWATER, 2026-11-20): the sky's water plane is not drawn and its texture not uploaded */
+                if (((sf & MODEL_SHADER_SKY_WATER) || (og_map_kind() == 5 && kind == 4)) && og_map_kind() >= 2 && !og_keep_sky_water) {   /* a30, Damnation, b30, Death Island: the ocean is the sea (F-OCEAN-SKYWATER): the sky's water plane is not drawn and its texture not uploaded */
                     const int we = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
                     og_sky_water_skipped = 1; og_paid_water += we >= 0 ? (entries[we].size + 31u) & ~31u : 4096u; continue;
                 }
@@ -36476,6 +37928,9 @@ static void og_env_parts(int blended) {
     for (unsigned p = 0; p < gsky.np; p++) {
         const gsky_part_t *gp = &gsky.part[p];
         if (gp->blended != blended || gp->sheen || !gp->count) continue;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (og_map == 5 && !pc_deathisland_env_part_keep(gsky.v[gp->v0], 8u, gp->vn)) continue;
+#endif
         const float z = 1.0f + (float)p;   /* later regions in front, as the sky draws them */
         pvr_prim((void *)&gp->hdr, sizeof(gp->hdr));
         for (unsigned t = gp->first; t + 2 < (unsigned)gp->first + gp->count; t += 3) {
@@ -39042,7 +40497,12 @@ static void render_world(void) {
          * fog pass and the models' fog are off. OpenCE draws it (render.c:468-475, rasterizer_xbox_environment_fog.c:569-734); the Dreamcast reason is the pass's cost (it
          * re-draws every opaque chunk and up to PFOG_MODEL_MAX models) and its look at per vertex density on the decks. The dark area lighting (lightmap, lamps) stays.
          * PLANAR_FOG_ENABLED 1 brings the whole pass back (the exporter's ENABLED_MAPS must list the map for a .dcf to exist). */
-        const int has = PLANAR_FOG_ENABLED && sky_cluster >= 0 && (uint32_t)sky_cluster < counts[1] && pfog_set.fog_count && hero_tier >= MODEL_TIER_FIDELITY;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        const int pc_pfog = pc_geph_pfog;
+#else
+        const int pc_pfog = 0;
+#endif
+        const int has = (PLANAR_FOG_ENABLED || pc_pfog) && sky_cluster >= 0 && (uint32_t)sky_cluster < counts[1] && pfog_set.fog_count && (pc_pfog || hero_tier >= MODEL_TIER_FIDELITY);
         pfog_on = has && planarfog_select(&pfog_set, clusters[sky_cluster].fog, cam, fog_atmo ? fog_state.cur.start : 0.0f,
                                           fog_atmo ? fog_state.cur.opaque : 0.0f, fog_atmo ? fog_state.cur.max_density : 0.0f, &pfog_frame);
         if (pfog_on && sky_index < 0 && fog_atmo && fog_state.cur.opaque > 0.0f && pfog_frame.inv_distance < 1.0f / fog_state.cur.opaque)
@@ -40671,6 +42131,36 @@ static void resolve_fx_sheets(void) {
         for (unsigned s = 0; s < FX_SHEETS; s++)
             if (!(found >> s & 1u) && !strcmp(name, paths[s])) { fx_set_sheet_tag(s, i); found |= 1u << s; }
     }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_flame_tag_fire = UINT32_MAX;
+    pc_flame_tag_smoke = UINT32_MAX;
+    pc_flame_tag_char = UINT32_MAX;
+    pc_banshee_bolt_tag = UINT32_MAX;
+    pc_banshee_rod_tag = UINT32_MAX;
+    pc_banshee_rod_sp_tag = UINT32_MAX;
+    pc_shade_bolt_tag = UINT32_MAX;
+    pc_shade_bolt_sp_tag = UINT32_MAX;
+    for (uint32_t i = 0; i < asset_tag_count(); i++) {
+        const char *name = asset_tag_name(i);
+        if (!name) continue;
+        if (pc_flame_tag_fire == UINT32_MAX && !strcmp(name, "weapons\\flamethrower\\bitmaps\\cloud fire"))
+            pc_flame_tag_fire = i;
+        else if (pc_flame_tag_smoke == UINT32_MAX && !strcmp(name, "effects\\particles\\air\\bitmaps\\smoke warthog gun"))
+            pc_flame_tag_smoke = i;
+        else if (pc_flame_tag_char == UINT32_MAX && !strcmp(name, "effects\\decals\\bullet holes\\bitmaps\\impact flame thrower char"))
+            pc_flame_tag_char = i;
+        else if (pc_banshee_bolt_tag == UINT32_MAX && !strcmp(name, "vehicles\\banshee\\banshee bolt"))
+            pc_banshee_bolt_tag = i;
+        else if (pc_banshee_rod_tag == UINT32_MAX && !strcmp(name, "vehicles\\banshee\\mp_banshee fuel rod"))
+            pc_banshee_rod_tag = i;
+        else if (pc_banshee_rod_sp_tag == UINT32_MAX && !strcmp(name, "vehicles\\banshee\\banshee fuel rod"))
+            pc_banshee_rod_sp_tag = i;
+        else if (pc_shade_bolt_tag == UINT32_MAX && !strcmp(name, "vehicles\\c gun turret\\mp gun turret"))
+            pc_shade_bolt_tag = i;
+        else if (pc_shade_bolt_sp_tag == UINT32_MAX && !strcmp(name, "vehicles\\c gun turret\\c gun turret"))
+            pc_shade_bolt_sp_tag = i;
+    }
+#endif
 }
 
 /* The map's projectile and response tables (weapons.bin) and the matg grenade types' projectiles, for gameplay.c. */
@@ -42505,6 +43995,9 @@ static int world_sound(const float pos[3],uint32_t sound,int volume) {
 static uint32_t pickup_snd[4] = { WPN_NONE, WPN_NONE, WPN_NONE, WPN_NONE };   /* health, over shield, camouflage, [3] the GRUNT BIRTHDAY PARTY fanfare (her own sound, not an equipment tag) */
 static uint32_t flood_snd[2] = { WPN_NONE, WPN_NONE };               /* #111: infection die, carrier_boom (pickup_sounds_find; flood_sounds_preload) */
 static uint32_t water_snd[2] = { WPN_NONE, WPN_NONE };               /* matg sounds[0] enter_water, sounds[1] exit_water */
+#if WPN_PC_KINDS == 2
+static uint32_t pc_flame_light_tag = WPN_NONE;                       /* PC flamethrower light_ft start sound (flamethrower\light) */
+#endif
 static int listener_wet = -1;                                        /* the camera was under water last frame (-1: not yet known) */
 static void pickup_sounds_find(int fanfare_now) {   /* fanfare_now 0: a match (native metadata): the fanfare is found but NOT made resident here, mp_level_sounds_end loads it last, after the announcer lines and the vehicles' one-shots (#450, Parity) */
     static const char *const names[4] = { "sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis", "sound\\sfx\\ui\\grunt_birthday_party" };
@@ -44551,14 +46044,36 @@ static void projectile_impact_fx(uint32_t id,const float pos[3],const float norm
     static uint32_t frame_seen;static unsigned frame_count;
     const wpn_projectile_def_t *d=weapon_projectile(id&8191u);   /* bit 13: a body was hit (gameplay.c collide) */
     if(!d) return;
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (pc_flame_proj_def(id & 8191u)) return;   /* pc_flame handles wall-slide/scorch/steam (no bullet-hole craters) */
+#endif
     if(frame_seen!=gameplay.tick){frame_seen=gameplay.tick;frame_count=0;}
     const float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const int pc_banshee_b = pc_is_banshee_bolt(d->tag);
+    const int pc_shade_b = pc_is_shade_bolt(d->tag);
+    const float max_dist = (pc_banshee_b || pc_shade_b) ? 65.0f : 25.0f;
+    if(shz_mag_sqr3f(dx,dy,dz)>max_dist*max_dist || frame_count>=4) return;
+    if(d->render_class==WPN_RENDER_BOLT) {
+        if (pc_banshee_b || pc_shade_b) {
+            fx_plasma_impact(&fx_pool,pos,normal,pc_shade_b ? 0.72f : 0.35f,pc_shade_b ? 0.42f : 0.85f,1.0f);
+            const float into[3]={-normal[0],-normal[1],-normal[2]};
+            if(!(id>>13&3u) && fx_scorch_on_structure(pos,into)) fx_decal(&fx_pool,pos,normal,pc_shade_b ? 0.09f : 0.07f);
+            frame_count++;
+            return;
+        }
+        const uint32_t rgb=rgb565_to_rgb(d->light_rgb565 ? d->light_rgb565 : 0x3d9f,1.0f);
+        fx_plasma_impact(&fx_pool,pos,normal,(float)(rgb>>16&255u)*(1.0f/255.0f),(float)(rgb>>8&255u)*(1.0f/255.0f),(float)(rgb&255u)*(1.0f/255.0f));
+        frame_count++;
+    } else if(d->render_class==WPN_RENDER_BULLET) {
+#else
     if(shz_mag_sqr3f(dx,dy,dz)>25.0f*25.0f || frame_count>=4) return;
     if(d->render_class==WPN_RENDER_BOLT) {
         const uint32_t rgb=rgb565_to_rgb(d->light_rgb565 ? d->light_rgb565 : 0x3d9f,1.0f);
         fx_plasma_impact(&fx_pool,pos,normal,(float)(rgb>>16&255u)*(1.0f/255.0f),(float)(rgb>>8&255u)*(1.0f/255.0f),(float)(rgb&255u)*(1.0f/255.0f));
         frame_count++;
-    } else if(d->render_class==WPN_RENDER_BULLET) {   /* the scorch: CE decals the structure whoever fired (effects.c:1727 decal_new), probed into the surface (-normal);
+    } else if(d->render_class==WPN_RENDER_BULLET) {
+#endif   /* the scorch: CE decals the structure whoever fired (effects.c:1727 decal_new), probed into the surface (-normal);
         none on a body (bit 13) or water (bit 14: decals.c:637 media decals are empty). Behind the 25 wu / 4 a frame gates above: at most 4 probes a frame */
         const float into[3]={-normal[0],-normal[1],-normal[2]};
         fx_impact_r(&fx_pool,pos,normal,(id>>13&3u) || !fx_scorch_on_structure(pos,into) ? 0.0f : bullet_decal_radius(id&8191u,id>>15&63u,pos));   /* F-DECAL-SIZES: bits 15-20 the material */
@@ -44929,14 +46444,28 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         }
         sfx_play(sound,100,128);
     }
-    if(kind==GP_EVENT_EXPLOSION && target[0]<=0.0f) {   /* a needle that goes off alone (gameplay.c detonate: no cutoff; target[0] -1 when it is stuck to a unit: no scorch; else target[1..2] the packed
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const uint32_t exp_def = (id & ~GP_EXPLOSION_SKULL) & 8191u;
+    const int flame_exp = kind == GP_EVENT_EXPLOSION && pc_flame_proj_def(exp_def);
+    const wpn_projectile_def_t *epd = kind == GP_EVENT_EXPLOSION ? weapon_projectile(exp_def) : NULL;
+    const int banshee_rod_exp = kind == GP_EVENT_EXPLOSION && epd && pc_is_banshee_rod(epd->tag);
+#else
+    const int flame_exp = 0;
+    const int banshee_rod_exp = 0;
+#endif
+    if(kind==GP_EVENT_EXPLOSION && !flame_exp && target[0]<=0.0f) {   /* a needle that goes off alone (gameplay.c detonate: no cutoff; target[0] -1 when it is stuck to a unit: no scorch; else target[1..2] the packed
         direction into the surface it struck, 0 0 down) */
         float into[3],normal[3];scorch_dir_unpack(target+1,into);
         normal[0]=-into[0];normal[1]=-into[1];normal[2]=-into[2];   /* the decal lies on the surface it hit: a needle on a wall is not a floor decal */
         fx_needle_detonate_r(&fx_pool,pos,normal,target[0]<0.0f || !fx_scorch_on_structure(pos,into) ? 0.0f : needle_decal_radius(id,pos));
     }
-    else if(kind==GP_EVENT_EXPLOSION) {   /* the detonating projectile's damage cutoff radius; target[1..2] the packed direction into the surface it struck (gameplay.c detonate, 0 0: down) */
+    else if(kind==GP_EVENT_EXPLOSION && !flame_exp) {   /* the detonating projectile's damage cutoff radius; target[1..2] the packed direction into the surface it struck (gameplay.c detonate, 0 0: down) */
         float into[3];scorch_dir_unpack(target+1,into);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (banshee_rod_exp)
+            pc_banshee_rod_blast(pos, into);
+        else
+#endif
         /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre.
          * F-DECAL-CENTRE: the ray sees the structure only and the quad shrinks to fit the surface (fx_blast) */
         fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);
@@ -47254,6 +48783,9 @@ static void player_hand_muzzle(float out[3]) {
      * rifle, plasma rifle / pistol, needler, shotgun, sniper, rocket, flamethrower); OpenCE's firing effect sits there (its location `primary trigger`, first_person_weapons.c:624
      * first_person_weapon_get_marker_by_name poses the fp model's marker). No marker or no rig: the fixed offset below as before. */
     if (!tp && weapon_effect_position("primary trigger", out)) return;
+#if WPN_PC_KINDS == 2
+    if (!tp && weapon.kind == WPN_PC_FLAMETHROWER && weapon_effect_position("spawn fire", out)) return;
+#endif
     const float m_fwd = tp ? 0.40f : 0.5f, m_up = tp ? 0.10f : 0.06f, m_right = tp ? 0.08f : 0.10f;
     { const shz_vec3_t o = shz_vec3_sub(shz_vec3_add(shz_vec3_add(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_scale(shz_vec3_init(aim_fwd[0], aim_fwd[1], aim_fwd[2]), m_fwd)), shz_vec3_scale(shz_vec3_init(aim_right[0], aim_right[1], aim_right[2]), m_right)), shz_vec3_scale(shz_vec3_init(aim_up[0], aim_up[1], aim_up[2]), m_up)); out[0] = o.x; out[1] = o.y; out[2] = o.z; }
 }
@@ -47309,6 +48841,335 @@ static void sniper_trace_row(const float from[3], const float dir[3], int first,
 }
 /* #172: the campaign round counter of each player trigger (OpenCE: the trigger state, weapons.c:2582): [weapon kind][trigger & 1]. Visual only. */
 static unsigned tracer_round_seq[WPN_TYPES][2];
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static int blast_fit_hover(void *ctx, const float c[3], const float n[3], float *hover, float hit_n[3]);
+static int pc_flame_ray_cb(const float a[3], const float b[3], float radius, pc_flame_hit_t *hit, void *user) {
+    (void)user;
+    if (water_at(a)) {
+        hit->fraction = 0.0f;
+        hit->normal[0] = 0.0f;
+        hit->normal[1] = 0.0f;
+        hit->normal[2] = 1.0f;
+        hit->material = (uint8_t)PC_FLAME_MAT_WATER;
+        return 1;
+    }
+    coll_trace_t t;
+    int got_solid = coll_trace_structure(a, b, radius, &t) && t.fraction < 1.0f;
+    float best_f = got_solid ? t.fraction : 1.0f;
+    float wf = 1.0f, wn[3] = { 0.0f, 0.0f, 1.0f };
+    int got_water = world_media(NULL, a, b, &wf, wn) && wf < best_f;
+    if (!got_solid && !got_water) return 0;
+    if (got_water) {
+        hit->fraction = wf;
+        hit->normal[0] = wn[0];
+        hit->normal[1] = wn[1];
+        hit->normal[2] = wn[2];
+        hit->material = (uint8_t)PC_FLAME_MAT_WATER;
+    } else {
+        uint8_t mat = t.material;
+        if (mat == COLL_MATERIAL_NONE) {
+            const float hx = shz_lerpf(a[0], b[0], t.fraction);
+            const float hy = shz_lerpf(a[1], b[1], t.fraction);
+            const float hz = shz_lerpf(a[2], b[2], t.fraction);
+            const float pa[3] = { hx + t.normal[0] * 0.04f, hy + t.normal[1] * 0.04f, hz + t.normal[2] * 0.04f };
+            const float pb[3] = { hx - t.normal[0] * (radius + 0.08f), hy - t.normal[1] * (radius + 0.08f), hz - t.normal[2] * (radius + 0.08f) };
+            coll_trace_t mt;
+            if (coll_trace_structure(pa, pb, 0.0f, &mt) && mt.fraction < 1.0f && mt.material != COLL_MATERIAL_NONE)
+                mat = mt.material;
+        }
+        hit->fraction = t.fraction;
+        hit->normal[0] = t.normal[0];
+        hit->normal[1] = t.normal[1];
+        hit->normal[2] = t.normal[2];
+        hit->material = mat;
+    }
+    return 1;
+}
+
+static int vc_ray(void *user, const float from[3], const float dir[3], float max_dist, float radius, int skip, float *dist, float normal[3]);
+static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out);
+static int vc_damage(void *user, int vi, float fraction);
+static int vc_seat_of(void *user, int slot);
+static float vc_distance(void *user, int vi, const float point[3]);
+static int vc_accelerate(void *user, int vi, const float accel[3]);
+static int fx_scorch_surface(const float pos[3], const float into[3], float reach, float at[3], float n[3]);
+
+static int pc_frg_ray_cb(void *user, const float a[3], const float b[3], pc_frg_hit_t *hit) {
+    (void)user;
+    const int16_t owner = hit->owner;
+    coll_trace_t t;
+    int got_world = coll_trace(a, b, PC_FRG_COLLISION_RADIUS, &t) && t.fraction < 1.0f;
+    float best_f = got_world ? t.fraction : 1.0f;
+    int best_water = 0;
+    float wn[3] = { 0.0f, 0.0f, 1.0f };
+    float wf = 1.0f;
+    if (world_media(NULL, a, b, &wf, wn) && wf < best_f) {
+        best_f = wf;
+        best_water = 1;
+        got_world = 1;
+    }
+    int32_t best_actor = -1;
+    int best_player = 0;
+    int best_veh = -1;
+    float vn[3] = { 0.0f, 0.0f, 1.0f };
+    const float sx = b[0] - a[0], sy = b[1] - a[1], sz = b[2] - a[2];
+    const float seg2 = shz_mag_sqr3f(sx, sy, sz);
+    if (seg2 > 1e-6f) {
+        const float inv_seg2 = shz_invf(seg2);
+        const float inv_len = shz_inv_sqrtf(seg2);
+        const float seg_len = seg2 * inv_len;
+        const float rdir[3] = { sx * inv_len, sy * inv_len, sz * inv_len };
+        float vdist = 0.0f;
+        const int vid = vc_ray(NULL, a, rdir, seg_len * best_f, PC_FRG_COLLISION_RADIUS,
+                               vc_seat_of(NULL, (int)owner), &vdist, vn);
+        if (vid >= 0 && vdist * inv_len < best_f) {
+            best_f = vdist * inv_len;
+            best_veh = vid;
+            best_water = 0;
+        }
+        for (int s = 0; s < GP_MAX_ACTORS; s++) {
+            if (s == (int)owner) continue;
+            const gameplay_actor_t *ac = &gameplay.actors[s];
+            if (!ac->occupied || !(ac->health > 0.0f)) continue;
+            const float cx = ac->pos[0], cy = ac->pos[1], cz = ac->pos[2] + ac->height * 0.5f;
+            const float u = shz_saturatef(shz_dot6f(cx - a[0], cy - a[1], cz - a[2], sx, sy, sz) * inv_seg2);
+            if (u >= best_f) continue;
+            const float px = a[0] + sx * u - cx, py = a[1] + sy * u - cy, pz = a[2] + sz * u - cz;
+            const float r = ac->radius > 0.20f ? ac->radius : 0.30f;
+            if (shz_mag_sqr3f(px, py, pz) <= r * r) {
+                best_f = u;
+                best_actor = s;
+                best_veh = -1;
+                best_water = 0;
+            }
+        }
+        if (owner != -1 && !gameplay.player.dead && player_vehicle < 0) {
+            const float cx = gameplay.player_pos[0], cy = gameplay.player_pos[1], cz = gameplay.player_pos[2] + 0.35f;
+            const float u = shz_saturatef(shz_dot6f(cx - a[0], cy - a[1], cz - a[2], sx, sy, sz) * inv_seg2);
+            if (u < best_f) {
+                const float px = a[0] + sx * u - cx, py = a[1] + sy * u - cy, pz = a[2] + sz * u - cz;
+                if (shz_mag_sqr3f(px, py, pz) <= 0.35f * 0.35f) {
+                    best_f = u;
+                    best_player = 1;
+                    best_actor = -1;
+                    best_veh = -1;
+                    best_water = 0;
+                }
+            }
+        }
+    }
+    if (!got_world && best_actor < 0 && !best_player && best_veh < 0) return 0;
+    dce_memset(hit, 0, sizeof(*hit));
+    hit->owner = owner;
+    hit->fraction = best_f;
+    hit->pos[0] = a[0] + sx * best_f;
+    hit->pos[1] = a[1] + sy * best_f;
+    hit->pos[2] = a[2] + sz * best_f;
+    if (best_actor >= 0 || best_player) {
+        const float inv_l = seg2 > 1e-6f ? shz_inv_sqrtf(seg2) : 0.0f;
+        hit->normal[0] = -sx * inv_l; hit->normal[1] = -sy * inv_l; hit->normal[2] = -sz * inv_l;
+        hit->target_id = best_player ? -2 : best_actor;
+        hit->material = 0u;
+    } else if (best_veh >= 0) {
+        hit->normal[0] = vn[0]; hit->normal[1] = vn[1]; hit->normal[2] = vn[2];
+        hit->target_id = -100 - best_veh;
+        hit->hit_vehicle = 1u;
+        hit->material = 0u;
+    } else if (best_water) {
+        hit->normal[0] = wn[0]; hit->normal[1] = wn[1]; hit->normal[2] = wn[2];
+        hit->target_id = -1;
+        hit->material = PC_FRG_MAT_WATER;
+        hit->hit_water = 1u;
+    } else {
+        hit->normal[0] = t.normal[0]; hit->normal[1] = t.normal[1]; hit->normal[2] = t.normal[2];
+        hit->target_id = -1;
+        hit->material = t.material;
+        hit->hit_water = (t.material == PC_FRG_MAT_WATER) ? 1u : 0u;
+    }
+    return 1;
+}
+
+static void pc_frg_detonate_cb(void *user, const float pos[3], const float normal[3],
+                               int32_t direct_target, int16_t owner, int8_t team) {
+    (void)user;
+#if WPN_PC_KINDS == 2
+    const wpn_trigger_def_t *ft = weapon_trigger(WPN_PC_FUELROD, 0);
+    const wpn_projectile_def_t *fpd = ft && ft->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(ft->projectile_def) : NULL;
+    if (fpd && fpd->detonation_sound != WPN_NONE) world_sound(pos, fpd->detonation_sound, 240);
+#endif
+    const float into[3] = { -normal[0], -normal[1], -normal[2] };
+    const float rot = fx_decal_angle(&fx_pool);
+    float at[3] = { 0.0f, 0.0f, 0.0f }, sn[3] = { 0.0f, 0.0f, 1.0f }, hovers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    unsigned failed = 0u;
+    if (fx_scorch_surface(pos, into, SCORCH_BLAST_REACH_WU, at, sn)) {
+        const float got = scorch_fit(at, sn, rot, PC_FRG_BLAST_DECAL_WU, blast_fit_hover, NULL, hovers, &failed);
+        if (got > 0.0f) fx_decal_rot(&fx_pool, at, sn, got, rot);
+    }
+    const float lift[3] = { pos[0] + normal[0] * 0.08f, pos[1] + normal[1] * 0.08f, pos[2] + normal[2] * 0.08f };
+    const float r2_cut = PC_FRG_BLAST_CUTOFF_WU * PC_FRG_BLAST_CUTOFF_WU;
+    for (int s = 0; s < GP_MAX_ACTORS; s++) {
+        const gameplay_actor_t *ac = &gameplay.actors[s];
+        if (!ac->occupied || !(ac->health > 0.0f)) continue;
+        const float tgt[3] = { ac->pos[0], ac->pos[1], ac->pos[2] + ac->height * 0.5f };
+        const float d2 = shz_mag_sqr3f(tgt[0] - pos[0], tgt[1] - pos[1], tgt[2] - pos[2]);
+        if (d2 > r2_cut && s != direct_target) continue;
+        if (s != direct_target && d2 > 0.09f) {
+            coll_trace_t los;
+            if (coll_trace_structure(lift, tgt, 0.0f, &los) && los.fraction < 0.99f) continue;
+        }
+        float dmg = (s == direct_target)
+            ? pc_frg_impact_damage(g_pc_frg.last_det_speed, pc_frg_next_rand01(&g_pc_frg))
+              + pc_frg_blast_damage(0.0f, pc_frg_next_rand01(&g_pc_frg))
+            : pc_frg_blast_damage(shz_sqrtf(d2), pc_frg_next_rand01(&g_pc_frg));
+        if (team >= 0 && ac->faction == (uint8_t)team && s != (int)owner && s != direct_target) dmg *= 0.25f;
+        if (dmg > 0.0f) gameplay_damage_actor(&gameplay, s, dmg, &combat_world);
+    }
+    if (!gameplay.player.dead) {
+        const float ptgt[3] = { gameplay.player_pos[0], gameplay.player_pos[1], gameplay.player_pos[2] + 0.35f };
+        const float d2 = shz_mag_sqr3f(ptgt[0] - pos[0], ptgt[1] - pos[1], ptgt[2] - pos[2]);
+        if (d2 <= r2_cut || direct_target == -2) {
+            coll_trace_t los;
+            const int blocked = (direct_target != -2 && d2 > 0.09f) && coll_trace_structure(lift, ptgt, 0.0f, &los) && los.fraction < 0.99f;
+            if (!blocked) {
+                const float dmg = (direct_target == -2)
+                    ? pc_frg_impact_damage(g_pc_frg.last_det_speed, pc_frg_next_rand01(&g_pc_frg))
+                      + pc_frg_blast_damage(0.0f, pc_frg_next_rand01(&g_pc_frg))
+                    : pc_frg_blast_damage(shz_sqrtf(d2), pc_frg_next_rand01(&g_pc_frg));
+                if (dmg > 0.0f) gameplay_damage_player(&gameplay, dmg, &combat_world);
+            }
+        }
+        const float sd = shz_sqrtf(shz_mag_sqr3f(cam[0] - pos[0], cam[1] - pos[1], cam[2] - pos[2]));
+        const float sc = pc_frg_shock_scale(sd);
+        if (sc > 0.0f) {
+            coll_trace_t slos;
+            if (sd <= 0.5f || !coll_trace_structure(lift, cam, 0.0f, &slos) || slos.fraction >= 0.99f) {
+                if (ws_option_on && !mp_level_guest()) {
+                    static const rumble_shake_t frg_shock = {
+                        .seconds = PC_FRG_SHOCK_SHAKE_S,
+                        .translation = PC_FRG_SHOCK_SHAKE_TRANS,
+                        .falloff = OBJFUNC_TRANSITION_LINEAR,
+                    };
+                    cec_start_shake(&ce_cam, &frg_shock, sc, (int32_t)gameplay.tick);
+                }
+                rumble_impulse(PC_FRG_BLAST_VIB_LO_F * sc, PC_FRG_BLAST_VIB_LO_S, OBJFUNC_TRANSITION_LINEAR,
+                               PC_FRG_BLAST_VIB_HI_F * sc, PC_FRG_BLAST_VIB_HI_S, OBJFUNC_TRANSITION_LINEAR);
+            }
+        }
+    }
+    const int direct_veh = direct_target <= -100 ? -(direct_target + 100) : -1;
+    for (int vid = 0; vid < (int)(PROP_BASE + MP_PROP_CAP); vid++) {
+        const float dist = (vid == direct_veh) ? 0.0f : vc_distance(NULL, vid, pos);
+        if (dist < 0.0f || dist >= PC_FRG_BLAST_CUTOFF_WU) continue;
+        gameplay_vehicle_info_t vi;
+        if (!vc_info(NULL, vid, &vi)) continue;
+        float dmg = (vid == direct_veh)
+            ? pc_frg_impact_damage(g_pc_frg.last_det_speed, pc_frg_next_rand01(&g_pc_frg))
+              + pc_frg_blast_damage(0.0f, pc_frg_next_rand01(&g_pc_frg))
+            : pc_frg_blast_damage(dist, pc_frg_next_rand01(&g_pc_frg));
+        float amount = vi.body_mult * dmg;
+        if ((vi.resist_flags & DCVH_RESIST_ONLY_HURT_WHILE_OCCUPIED) && !vi.driven) amount = 0.0f;
+        const float frac = vi.max_body > 0.0f ? amount * pc_frg_explosion_mat_mod(vi.material) / vi.max_body : 0.0f;
+        if (frac > 0.0f) vc_damage(NULL, vid, frac);
+        if (vid < VEHICLE_MAX && vehicle_ready && vi.accel_scale > 1.0e-4f) {
+            const float imp = pc_frg_blast_impulse(dist);
+            if (imp > 0.0f) {
+                const float *com = vehicles.v[vid].com;
+                float ad[3] = { com[0] - pos[0], com[1] - pos[1], com[2] - pos[2] };
+                const float alen = shz_sqrtf(shz_mag_sqr3f(ad[0], ad[1], ad[2]));
+                if (alen > 1.0e-4f) { const float inv_a = shz_invf(alen); ad[0] *= inv_a; ad[1] *= inv_a; ad[2] *= inv_a; }
+                ad[2] += 0.45f;
+                const float nlen = shz_sqrtf(shz_mag_sqr3f(ad[0], ad[1], ad[2]));
+                if (nlen > 1.0e-6f) {
+                    const float k = imp * vi.accel_scale * (2.0f / 30.0f) * shz_invf(nlen);
+                    const float accel[3] = { ad[0] * k, ad[1] * k, ad[2] * k };
+                    vc_accelerate(NULL, vid, accel);
+                }
+            }
+        }
+    }
+}
+
+static void pc_fx_step_frame(float dt) {
+    /* Update live actor positions for active flame burns */
+    for (unsigned s = 0; s < GP_MAX_ACTORS && s < PC_FLAME_MAX_ACTORS; s++) {
+        if (!pc_flame_actor_is_burning(&g_pc_flame, s)) continue;
+        const gameplay_actor_t *ac = &gameplay.actors[s];
+        if (!ac->occupied || !(ac->health > 0.0f)) pc_flame_extinguish_actor(&g_pc_flame, s);
+        else pc_flame_burn_set_pos(&g_pc_flame, s, ac->pos);
+    }
+    if (pc_flame_actor_is_burning(&g_pc_flame, PC_FLAME_PLAYER_SLOT)) {
+        if (gameplay.player.dead) pc_flame_extinguish_actor(&g_pc_flame, PC_FLAME_PLAYER_SLOT);
+        else pc_flame_burn_set_pos(&g_pc_flame, PC_FLAME_PLAYER_SLOT, gameplay.player_pos);
+    }
+#if WPN_PC_KINDS == 2
+    /* Pilot flame glow & cooling/vent when local player holds flamethrower */
+    const int holding_flame = (walk_mode && !cinema_mode && !cinematic_on && player_vehicle < 0 && weapon.kind == WPN_PC_FLAMETHROWER);
+    if (holding_flame) {
+        float ppos[3];
+        if (!weapon_effect_position("pilot", ppos)) player_hand_muzzle(ppos);
+        unsigned hev = pc_flame_sync_heat(&g_pc_flame.heat, weapon.heat, weapon.overheated, dt);
+        const int pilot_on = !weapon.overheated && weapon.mag > 0 && weapon.reload_t <= 0.0f;
+        pc_flame_update_pilot(&g_pc_flame, ppos, pilot_on, dt);
+        if (hev & (PC_FLAME_HEAT_EV_OVERHEAT_START | PC_FLAME_HEAT_EV_VENTING)) {
+            float v1[3], v2[3];
+            const int got1 = weapon_effect_position("steam vent01", v1);
+            const int got2 = weapon_effect_position("steam vent02", v2);
+            const float vdir[3] = { aim_fwd[0] * 0.25f, aim_fwd[1] * 0.25f, aim_fwd[2] * 0.25f + 0.75f };
+            if (got1 || got2)
+                pc_flame_emit_overheat_vents(&g_pc_flame, got1 ? v1 : NULL, got2 ? v2 : NULL, vdir);
+        }
+    } else {
+        pc_flame_heat_step(&g_pc_flame.heat, 0u, dt);
+        g_pc_flame.pilot.active = 0u;
+    }
+    /* Fuel Rod Gun authoritative heat/overheat sync & dual green vent puffs (steam vent01/02) */
+    if (walk_mode && !cinema_mode && !cinematic_on && player_vehicle < 0 && weapon.kind == WPN_PC_FUELROD) {
+        unsigned fev = pc_frg_state_sync(&g_pc_frg_state, weapon.heat, weapon.age, weapon.overheated, dt);
+        if (fev & PC_FRG_EV_VENT_PUFF) {
+            float vpos[3];
+            const float vdir[3] = { aim_fwd[0] * 0.25f, aim_fwd[1] * 0.25f, aim_fwd[2] * 0.25f + 0.75f };
+            if (weapon_effect_position("steam vent01", vpos)) pc_frg_spawn_vent_puff(&g_pc_frg, vpos, vdir);
+            if (weapon_effect_position("steam vent02", vpos)) pc_frg_spawn_vent_puff(&g_pc_frg, vpos, vdir);
+        }
+    } else {
+        pc_frg_state_sync(&g_pc_frg_state, 0.0f, g_pc_frg_state.age, 0, dt);
+    }
+#else
+    pc_flame_heat_step(&g_pc_flame.heat, 0u, dt);
+    g_pc_flame.pilot.active = 0u;
+    pc_frg_state_step(&g_pc_frg_state, dt, 0);
+#endif
+    /* Step particles, scorches, burn DoT, and Fuel Rod projectiles */
+    pc_flame_step_particles(&g_pc_flame, dt, pc_flame_ray_cb, NULL);
+    pc_flame_scorch_t scorches[PC_FLAME_MAX_SCORCHES];
+    unsigned ns = pc_flame_drain_scorches(&g_pc_flame, scorches, PC_FLAME_MAX_SCORCHES);
+    for (unsigned i = 0; i < ns; i++) {
+        const float into[3] = { -scorches[i].normal[0], -scorches[i].normal[1], -scorches[i].normal[2] };
+        float pa[3], pb[3], at[3], hovers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        scorch_probe_segment_reach(scorches[i].pos, into, 0.35f, pa, pb);
+        coll_trace_t st;
+        if (!coll_trace_structure(pa, pb, 0.0f, &st) || !scorch_snap_point(pa, pb, st.fraction, at))
+            continue;
+        if (st.material == PC_FLAME_MAT_SNOW || st.material == PC_FLAME_MAT_ICE ||
+            st.material == PC_FLAME_MAT_WATER || water_at(at))
+            continue;
+        const float rot = fx_decal_angle(&fx_pool);
+        unsigned failed = 0u;
+        const float got = scorch_fit(at, st.normal, rot, scorches[i].radius, blast_fit_hover, NULL, hovers, &failed);
+        if (got > 0.0f)
+            fx_flame_decal_rot(&fx_pool, at, st.normal, got, rot);
+    }
+    pc_flame_burn_event_t bevs[8];
+    unsigned nb = pc_flame_step_burns(&g_pc_flame, dt, bevs, 8u);
+    for (unsigned i = 0; i < nb; i++) {
+        if (bevs[i].actor_slot < GP_MAX_ACTORS)
+            gameplay_damage_actor(&gameplay, (int)bevs[i].actor_slot, bevs[i].damage, &combat_world);
+        else if (bevs[i].actor_slot == PC_FLAME_PLAYER_SLOT && !gameplay.player.dead)
+            gameplay_damage_player(&gameplay, bevs[i].damage, &combat_world);
+    }
+    pc_frg_pool_step(&g_pc_frg, dt, pc_frg_ray_cb, pc_frg_detonate_cb, NULL);
+}
+#endif
 static void fire_player_shot(const float aim[3], const float *origin_in, const float *muzzle) {
     const wpn_trigger_def_t *t=weapon_trigger(weapon.kind,weapon.last_trigger);
     const float *from=origin_in ? origin_in : cam;
@@ -47360,9 +49221,47 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
                     if(l2>0.25f) { const float s=shz_inv_sqrtf(l2); dir[0]=d.x*s; dir[1]=d.y*s; dir[2]=d.z*s; }   /* a wall closer than 0.5 wu: keep the eye's direction */
                 }
             }
+#if WPN_PC_KINDS == 2
+            if (g_pc_fx_ready && weapon.kind == WPN_PC_FUELROD) {
+                pc_frg_spawn_ex(&g_pc_frg, origin, dir, -1, (int8_t)GP_PLAYER_FACTION, water_at(origin) ? 1u : 0u);
+            } else
+#endif
             gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dir,-1,aim_has ? aim_cur.actor : GP_TARGET_NONE,&combat_world);   /* his vehicle taken now (projectiles.c:543-544) */
         }
     }
+#if WPN_PC_KINDS == 2
+    if (g_pc_fx_ready) {
+        if (weapon.kind == WPN_PC_FLAMETHROWER) {
+            float mpos[3];
+            if (muzzle) dce_memcpy(mpos, muzzle, sizeof(mpos));
+            else player_hand_muzzle(mpos);
+            const float pvel[3] = { walk_vel[0], walk_vel[1], -player_fall };
+            pc_flame_emit_shot(&g_pc_flame, mpos, aim, pvel, !ff_tp_active());
+            /* Ignite living enemy actors inside the immediate 4.8 wu flame cone */
+            for (int s = 0; s < GP_MAX_ACTORS; s++) {
+                const gameplay_actor_t *a = &gameplay.actors[s];
+                if (!a->occupied || !(a->health > 0.0f)) continue;
+                if (!gameplay_factions_hostile(&gameplay, GP_PLAYER_FACTION, a->faction)) continue;
+                const float ax = a->pos[0] - mpos[0], ay = a->pos[1] - mpos[1], az = (a->pos[2] + a->height * 0.5f) - mpos[2];
+                const float d2 = shz_mag_sqr3f(ax, ay, az);
+                if (d2 > 23.04f || d2 < 1e-4f) continue;
+                const float invd = shz_inv_sqrtf(d2);
+                const float dot = shz_dot6f(ax * invd, ay * invd, az * invd, aim[0], aim[1], aim[2]);
+                if (dot > 0.86f) {
+                    const float atgt[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.5f };
+                    coll_trace_t los;
+                    if (!coll_trace_structure(mpos, atgt, 0.0f, &los) || los.fraction >= 0.99f)
+                        pc_flame_ignite_actor(&g_pc_flame, (unsigned)s, -1, a->pos, 1.0f);
+                }
+            }
+        } else if (weapon.kind == WPN_PC_FUELROD) {
+            float mpos[3];
+            if (muzzle) dce_memcpy(mpos, muzzle, sizeof(mpos));
+            else player_hand_muzzle(mpos);
+            pc_frg_spawn_muzzle_fx(&g_pc_frg, mpos, aim);
+        }
+    }
+#endif
 }
 #if WPN_H2_FULL
 /* #530 dual wield: the left hand's step of the frame. The left gun is lent to the ordinary code as a weapon_t (weapon_off_begin), put in the player's place for this step, and handed back: weapon_update, the shot, the
@@ -47439,12 +49338,18 @@ static int mp_fire_human_weapon(weapon_t *w, int zoomed, const float origin[3], 
             float end[3]; for (int k = 0; k < 3; k++) end[k] = shot.hit_world || shot.bodies ? shot.point[k] : origin[k] + dirs[i][k] * 60.0f;
             if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin, dir), end, t);
         } else {
-            if (!i) fx_muzzle(&fx_pool, mp_fx_muzzle(slot, origin, dir), 1);   /* #560: a projectile gun's flash too (the bolt itself is drawn: no streak) */
+            if (!i && w->kind < WPN_BASE_TYPES) fx_muzzle(&fx_pool, mp_fx_muzzle(slot, origin, dir), 1);   /* #560: a projectile gun's flash too (the bolt itself is drawn: no streak) */
+#if WPN_PC_KINDS == 2
+            if (g_pc_fx_ready && w->kind == WPN_PC_FLAMETHROWER)
+                pc_flame_emit_shot(&g_pc_flame, mp_fx_muzzle(slot, origin, dir), dirs[i], NULL, 0);
+#endif
             gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);
         }
     }
     return n;
 }
+#endif
+#if DCE_MULTIPLAYER
 
 /* MULTIPLAYER B7 (Lead ruling 2026-11-03, shape per Senior; DEPARTURE, no OpenCE source: OpenCE has no bots): one shot of a bot. ONLY the trigger's projectile
  * spawn of fire_player_shot (weapons.c:2430 trigger_create_projectiles): each pellet a hitscan (gameplay_hitscan_def) or a projectile into the pool
@@ -47504,7 +49409,16 @@ static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[
             float end[3]; for (int k = 0; k < 3; k++) end[k] = shot.hit_world || shot.bodies ? shot.point[k] : origin[k] + dirs[i][k] * 60.0f;
             if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin, dir), end, t);
         } else {
-            if (!i) fx_muzzle(&fx_pool, mp_fx_muzzle(slot, origin, dir), 1);   /* #560: a projectile gun's flash too (the bolt itself is drawn: no streak) */
+            if (!i && kind < WPN_BASE_TYPES) fx_muzzle(&fx_pool, mp_fx_muzzle(slot, origin, dir), 1);   /* #560: a projectile gun's flash too (the bolt itself is drawn: no streak) */
+#if WPN_PC_KINDS == 2
+            if (g_pc_fx_ready && kind == WPN_PC_FLAMETHROWER) {
+                pc_flame_emit_shot(&g_pc_flame, mp_fx_muzzle(slot, origin, dir), dirs[i], NULL, 0);
+                gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);
+            } else if (g_pc_fx_ready && kind == WPN_PC_FUELROD) {
+                pc_frg_spawn_ex(&g_pc_frg, origin, dirs[i], (int16_t)slot, (int8_t)gameplay.actors[slot].faction, water_at(origin) ? 1u : 0u);
+                if (!i) pc_frg_spawn_muzzle_fx(&g_pc_frg, mp_fx_muzzle(slot, origin, dir), dirs[i]);
+            } else
+#endif
             gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:543-544) */
         }
     }
@@ -48549,6 +50463,12 @@ static void vehicle_player_frame(float feet[3]) {
     const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][player_seat];
     float seat_w[3];
     if (mk->ok) vehicle_model_to_world(&vehicle_defs, v, mk->pos, seat_w); else dce_memcpy(seat_w, v->com, 12);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (v->type < vehicle_defs.type_count && vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_TURRET) {
+        const float lift = 0.20f * shz_clampf(v->seat_power[0], 0.0f, 1.0f);
+        for (int k = 0; k < 3; k++) seat_w[k] += v->up[k] * lift;
+    }
+#endif
     for (int k = 0; k < 3; k++) cam[k] = seat_w[k] + v->up[k] * VEHICLE_SEAT_EYE;
     const int settled = v->seat_phase == VEHICLE_PHASE_SEATED;
     if (!seat_view_follows(vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat].flags, settled) && vehicle_cam_marker[v->type][player_seat].ok)
@@ -48724,6 +50644,36 @@ static void chase_camera_frame(float dt) {
                     &vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat];
                 vehicle_camera_command(&vehicle_defs, v, player_seat,
                                        &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+                if (vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_TURRET) {
+                    int cam_posed = 0;
+                    if (vehicle_cam_marker[v->type][player_seat].ok && vehicle_model[v->type] >= 0) {
+                        const model_t *vm = &models[vehicle_model[v->type]];
+                        const uint16_t cnode = vehicle_cam_node[v->type][player_seat];
+                        if (vehicle_has_pose(player_vehicle, vm) && cnode < vm->nodes) {
+                            vehicle_pose_t vp;
+                            anim_mat_t place, skin[ANIM_MAX_NODES];
+                            vehicle_pose_with_aim(player_vehicle, &vp);
+                            vehicle_world_matrix(&vp, &place);
+                            vehicle_pose_skin(player_vehicle, vm, &vp, skin);
+                            const float *mp = vehicle_cam_marker[v->type][player_seat].pos;
+                            const float *sm = skin[cnode].elem;
+                            const float lx = sm[0] * mp[0] + sm[3] * mp[1] + sm[6] * mp[2] + sm[9];
+                            const float ly = sm[1] * mp[0] + sm[4] * mp[1] + sm[7] * mp[2] + sm[10];
+                            const float lz = sm[2] * mp[0] + sm[5] * mp[1] + sm[8] * mp[2] + sm[11];
+                            const float *pm = place.elem;
+                            cmd.focus[0] = pm[0] * lx + pm[3] * ly + pm[6] * lz + pm[9];
+                            cmd.focus[1] = pm[1] * lx + pm[4] * ly + pm[7] * lz + pm[10];
+                            cmd.focus[2] = pm[2] * lx + pm[5] * ly + pm[8] * lz + pm[11];
+                            cam_posed = 1;
+                        }
+                    }
+                    if (!cam_posed) {
+                        const float lift = 0.20f * shz_clampf(v->seat_power[0], 0.0f, 1.0f);
+                        for (int k = 0; k < 3; k++) cmd.focus[k] += v->up[k] * lift;
+                    }
+                }
+#endif
                 if (vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_TURRET &&
                     srow->camera_track < 0) {
                     const float fwd_off = 0.65f;
@@ -49125,6 +51075,21 @@ static void fx_blast(const float pos[3], const float into[3], float radius) {
     if (got > 0.0f) fx_decal_rot(&fx_pool, at, sn, got, rot);
     blast_row(pos, into, hit, at, sn, want, got, hovers, failed);
 }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static void pc_banshee_rod_blast(const float pos[3], const float into[3]) {
+    static const float down[3] = { 0.0f, 0.0f, -1.0f };
+    if (!into) into = down;
+    const float normal[3] = { -into[0], -into[1], -into[2] };
+    pc_frg_detonate_at(&g_pc_frg, pos, normal);
+    const float rot = fx_decal_angle(&fx_pool);
+    float at[3] = { 0.0f, 0.0f, 0.0f }, sn[3] = { 0.0f, 0.0f, 1.0f }, hovers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    unsigned failed = 0u;
+    if (fx_scorch_surface(pos, into, SCORCH_BLAST_REACH_WU, at, sn)) {
+        const float got = scorch_fit(at, sn, rot, PC_FRG_BLAST_DECAL_WU, blast_fit_hover, NULL, hovers, &failed);
+        if (got > 0.0f) fx_decal_rot(&fx_pool, at, sn, got, rot);
+    }
+}
+#endif
 static int vc_damage(void *user, int vi, float fraction) {
     (void)user;
     if (MP_PROP_CAP > 0 && vi >= PROP_BASE)   /* #580 */
@@ -49381,7 +51346,21 @@ static int vehicle_gun_hud(int vi, vehicle_hud_t *out) {
     const vehweapon_t *w = &vehicle_gun[vi];
     const int fresh = w->serial == v->serial && w->kind == m->weapon;   /* a gun nobody used yet: loaded and cold */
     out->record = m->weapon; out->mag_max = d->rounds_loaded_maximum; out->mag = fresh ? w->rounds : d->rounds_loaded_maximum;
-    out->heat = fresh ? w->heat : 0.0f; out->overheated = fresh ? w->overheated : 0;
+    out->reserve = 0; out->heat = fresh ? w->heat : 0.0f; out->overheated = fresh ? w->overheated : 0; out->reloading = 0;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (pc_rwarthog_mask_has(pc_rwarthog_type_mask, v->type)) {
+        const int rounds_now = fresh ? w->rounds : d->rounds_loaded_maximum;
+        const unsigned st_now = fresh ? w->mag_state : PC_RWARTHOG_MAG_IDLE;
+        pc_rwarthog_pod_hud_t pod;
+        pc_rwarthog_pod_hud(rounds_now, d->rounds_loaded_maximum, st_now, fresh ? w->mag_timer : 0u,
+                            d->chamber_ticks, fresh ? w->overheated : 0, &pod);
+        out->reloading = pod.reloading;
+#if WPN_PC_KINDS == 2
+        pc_rwarthog_hud_rounds(rounds_now, d->rounds_loaded_maximum, st_now,
+                               d->rounds_total_initial, &out->mag, &out->reserve);
+#endif
+    }
+#endif
     return 1;
 }
 
@@ -49441,12 +51420,35 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
     if (n > 0 && mp_mode == 2) mp_fx_note(owner >= 0 ? owner : -1, NET_SNAP_EV_SHOT);
 #endif
     for (int i = 0; i < n; i++) {
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        const wpn_projectile_def_t *fpd = !s[i].hitscan && s[i].projectile_def != WPN_NO_PROJECTILE
+            ? weapon_projectile(s[i].projectile_def) : NULL;
+        const int is_banshee_b = fpd && pc_is_banshee_bolt(fpd->tag);
+        const int is_banshee_r = fpd && pc_is_banshee_rod(fpd->tag);
+        const int is_shade_b = fpd && pc_is_shade_bolt(fpd->tag);
+        if (s[i].fire_sound != WPN_NONE)
+            world_sound(s[i].origin, s[i].fire_sound, 200);   /* the trigger's firing effect sound, at the muzzle */
+        if (is_banshee_b) {
+            pc_plasma_muzzle_flash(s[i].origin, 0.15f, 0.72f, 1.0f, 0.22f, 0.36f);
+        } else if (is_shade_b) {
+            pc_plasma_muzzle_flash(s[i].origin, 0.72f, 0.28f, 1.0f, 0.16f, 0.26f);
+        } else if (is_banshee_r) {
+            pc_frg_spawn_muzzle_fx(&g_pc_frg, s[i].origin, s[i].dir);
+        } else if (s[i].fire_sound != WPN_NONE) {
+            const int is_rocket_shot = fpd && rocket_tag != WPN_NONE && fpd->tag == rocket_tag;
+            MUZZLE_FLASH(s[i].origin, !s[i].hitscan && !is_rocket_shot,
+                         weapon_trigger_any(vehicle_shot_kind, s[i].trigger));
+            if (s[i].hitscan) muzzle_light_note(owner, s[i].origin, WPN_RIFLE);   /* #154: the Warthog gun uses the AR's muzzle light (Scholar, tags) */
+            else if (is_rocket_shot) muzzle_light_note(owner, s[i].origin, WPN_ROCKET);
+        }
+#else
         if (s[i].fire_sound != WPN_NONE) {
             world_sound(s[i].origin, s[i].fire_sound, 200);   /* the trigger's firing effect sound, at the muzzle */
             MUZZLE_FLASH(s[i].origin, !s[i].hitscan,
                          weapon_trigger_any(vehicle_shot_kind, s[i].trigger));
             if (s[i].hitscan) muzzle_light_note(owner, s[i].origin, WPN_RIFLE);   /* #154: the Warthog gun uses the AR's muzzle light (Scholar, tags) */
         }
+#endif
         if (s[i].projectile_def == WPN_NO_PROJECTILE) continue;
         if (s[i].hitscan) {
             gameplay_shot_t shot;
@@ -49547,6 +51549,22 @@ static int vehicle_pilot_fire(int vi, const vehicle_t *v, int pilot, const wpn_a
 /* One frame of the vehicle weapons: 30 Hz ticks (4 at most) for every armed vehicle somebody guns. */
 static void vehicle_guns_frame(float dt) {
     if (!vehicle_ready || !wpn_mount_count()) { vehicle_gun_player_held = 0; return; }
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        if (!v->created || pc_vehicle_fire_frame[vi] < 0.0f) continue;
+        if (pc_vehicle_fire_serial[vi] != v->serial) { pc_vehicle_fire_frame[vi] = -1.0f; continue; }
+        const int fc = pc_vehicle_fire_clip_of(v->type);
+        if (fc < 0 || vehicle_model[v->type] < 0 || !models[vehicle_model[v->type]].graph) {
+            pc_vehicle_fire_frame[vi] = -1.0f;
+            continue;
+        }
+        const int nframes = anim_frame_count(&models[vehicle_model[v->type]].graph->set, fc);
+        pc_vehicle_fire_frame[vi] += dt * ANIM_FPS;
+        if (nframes <= 1 || pc_vehicle_fire_frame[vi] >= (float)(nframes - 1))
+            pc_vehicle_fire_frame[vi] = -1.0f;
+    }
+#endif
     vehicle_gun_accum += dt;
     if (vehicle_gun_accum > 4.0f / 30.0f) vehicle_gun_accum = 4.0f / 30.0f;
     int ticks = 0;
@@ -49565,6 +51583,29 @@ static void vehicle_guns_frame(float dt) {
             wants = vehicle_fighter_wants_fire(&vehicles, &vehicle_defs, vi, target, &aim_dot), strafe = v->fly_mode == VEH_FLY_STRAFE;
         if (!player && ai < 0 && pilot < 0) {
             vehicle_pilot_reset(vi);
+#if WPN_PC_KINDS == 2
+            if (pc_rwarthog_mask_has(pc_rwarthog_type_mask, v->type) ||
+                vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER) {
+                const wpn_def_t *vd = weapon_def_any(m->weapon);
+                vehweapon_t *wu = vehicle_gun_state(vi, m);
+                if (vd && pc_rwarthog_needs_chamber_tick(wu->mag_state, wu->rounds, vd->rounds_loaded_maximum)) {
+                    vehweapon_frame_t fu;
+                    vehicle_gun_frame(v, &fu);
+                    for (int k = 0; k < ticks; k++) {
+                        const uint8_t prev_st = wu->mag_state;
+                        vehweapon_shot_t dummy[1];
+                        (void)vehweapon_tick(wu, m, &fu, 0u, -1.0f, dummy, 0);
+                        if (pc_rwarthog_mask_has(pc_rwarthog_type_mask, v->type)
+                                && pc_rwarthog_reload_started(prev_st, wu->mag_state)
+                                && vd->fp_sound[WFP_RELOAD_EMPTY] != WPN_NONE) {
+                            float mo[3], md[3];
+                            vehweapon_muzzle(wu, m, &fu, mo, md);
+                            world_sound(mo, vd->fp_sound[WFP_RELOAD_EMPTY], 200);
+                        }
+                    }
+                }
+            }
+#endif
             /* 9c AIM, nobody at the gun: OpenCE units.c:5550-5553 sets a unit that is not actively controlled to desired_aiming_vector = object.forward every tick, and a
              * vehicle never is (units.c:8354-8372 unit_set_actively_controlled: the bit follows an actor or a player of the unit itself); only a gunner's copy (:5578-5592)
              * overrides it. So an empty turret swings back to the hull's forward at its aiming limits (:5833-5876) and then follows the hull. The weapon's triggers do not
@@ -49634,18 +51675,66 @@ static void vehicle_guns_frame(float dt) {
             }
             vehweapon_aim(w, m, &f, want);
             if (held) vehicle_gun_posed(vi, &f);   /* 9c AIM: the shots leave the turned barrel; AIM_barrel: posed every tick a trigger is held, so they go along it */
+#if WPN_PC_KINDS == 2
+            const uint8_t prev_mag_state = w->mag_state;
+#endif
             vehweapon_shot_t shots[VEHWEAPON_MAX_SHOTS];
             int n = vehweapon_tick(w, m, &f, held, error, shots, VEHWEAPON_MAX_SHOTS);
 #if !DCE_MULTIPLAYER
             vehicle_shot_kind = w->kind;
 #endif
             vehicle_gun_shots(shots, n, owner, GP_TARGET_NONE);
+#if WPN_PC_KINDS == 2 && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            if (n > 0 && pc_vehicle_fire_clip_of(v->type) >= 0) {
+                for (int s = 0; s < n; s++) {
+                    if (shots[s].projectile_def != WPN_NO_PROJECTILE) {
+                        pc_vehicle_fire_frame[vi] = 0.0f;
+                        pc_vehicle_fire_serial[vi] = v->serial;
+                        break;
+                    }
+                }
+            }
+#endif
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            const int is_rwh = pc_rwarthog_mask_has(pc_rwarthog_type_mask, v->type);
+#endif
+#if WPN_PC_KINDS == 2
+            if (is_rwh && pc_rwarthog_reload_started(prev_mag_state, w->mag_state)) {
+                const wpn_def_t *vd = weapon_def_any(w->kind);
+                if (vd && vd->fp_sound[WFP_RELOAD_EMPTY] != WPN_NONE) {
+                    float mo[3], md[3];
+                    vehweapon_muzzle(w, m, &f, mo, md);
+                    world_sound(mo, vd->fp_sound[WFP_RELOAD_EMPTY], 200);
+                }
+            }
+#endif
             if (player)   /* the gunner feels each round (rumble_fire.h; OpenCE weapons.c :2790-2805 is the original, Halo 2's envelopes play in the campaign and FIREFIGHT: Halo: DCE DEPARTURE, user-approved 2026-10-25) */
-                for (int s = 0; s < n; s++) if (shots[s].projectile_def != WPN_NO_PROJECTILE) rumble_fire_vehicle(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);
+                for (int s = 0; s < n; s++) if (shots[s].projectile_def != WPN_NO_PROJECTILE) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+                    if (is_rwh)
+                        rumble_impulse(PC_RWARTHOG_RUMBLE_FREQ, PC_RWARTHOG_RUMBLE_SECONDS, PC_RWARTHOG_RUMBLE_LOW_FADE,
+                                       PC_RWARTHOG_RUMBLE_FREQ, PC_RWARTHOG_RUMBLE_SECONDS, PC_RWARTHOG_RUMBLE_HIGH_FADE);
+                    else
+#endif
+                        rumble_fire_vehicle(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);
+                }
             for (int s = 0; player && s < n; s++) {   /* and the view shakes */
                 if (shots[s].projectile_def == WPN_NO_PROJECTILE)
                     continue;
-                vehicle_shake_fire(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+                if (is_rwh) {
+                    if (ws_option_on && !mp_level_guest()) {
+                        static const rumble_shake_t rwh_shake = {
+                            .seconds = PC_RWARTHOG_SHAKE_SECONDS,
+                            .translation = PC_RWARTHOG_SHAKE_TRANS_WU,
+                            .rotation = PC_RWARTHOG_SHAKE_ROT_RAD,
+                            .falloff = OBJFUNC_TRANSITION_LINEAR,
+                        };
+                        cec_start_shake(&ce_cam, &rwh_shake, WS_SELF_SCALE, (int32_t)gameplay.tick);
+                    }
+                } else
+#endif
+                    vehicle_shake_fire(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);
             }
         }
     }
@@ -51551,6 +53640,10 @@ resident_fallback:
             for (unsigned k=WPN_TYPES;k<WPN_TYPES+wpn_vehicle_weapon_count();k++) {   /* v6: the vehicle weapons' fire sounds (vehicle_guns_frame) */
                 const wpn_def_t *vd=weapon_def_any(k);
                 for (unsigned t=0;vd && t<vd->trigger_count;t++) { const wpn_trigger_def_t *tr=weapon_trigger_any(k,t); if (tr) PRELOAD_ONCE(tr->effects[0].fire_sound); }
+#if WPN_PC_KINDS == 2
+                if (vd && vd->rounds_loaded_maximum > 0 && vd->chamber_ticks > 0 && vd->fp_sound[WFP_RELOAD_EMPTY] != WPN_NONE)
+                    PRELOAD_ONCE(vd->fp_sound[WFP_RELOAD_EMPTY]);
+#endif
             }
             /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each. The campaign (AICA tiers, 2026-10-31): the first permutation of each here
              * (tier 1: the hit is heard), the others after the voices and the ambience (aica_variety, below): every permutation pinned here filled a50's budget before a single voice or bed */
@@ -51619,6 +53712,10 @@ resident_fallback:
         if (vehfx_load(map_file("sfx/vehfx.bin")) != 0) printf("vehfx: no sfx/vehfx.bin, no vehicle death effects\n");
         /* ambient sound (docs/archive/audio/AUDIO.md, Ambient): the bank table, then the BSP's loop and detail blocks (sfx_preload_block). Last: a map that
          * overfills the sound budget loses ambience before gunfire and footsteps. No bank = silence. */
+#if WPN_PC_KINDS == 2
+        pc_flame_light_tag = named_tag("!dns", "sound\\sfx\\weapons\\flamethrower\\light");
+        if (pc_flame_light_tag != WPN_NONE) preload_weapon_sound(pc_flame_light_tag);
+#endif
         weapon_audio_load();   /* reserve the held gun loop before ambience */
         boom_skull_load();   /* #473: then the boom-skull block, as resident as the gun loop (the maps that can hold a skull) */
         { sfx_block_t sl; if (campaign_mode && sfx_block_find("scrloop", &sl) >= 0 && sl.loop) sfx_preload_block(sl.first, sl.count); }   /* #363: the scripted sfx loop (d40 engine_critical), as resident as the gun loop */
@@ -51729,6 +53826,9 @@ resident_fallback:
     if(!campaign_mode && !resume) weapon_init(&weapon);
     viewmodel_init();
     fx_init(&fx_pool);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    pc_fx_init_pools();
+#endif
     sbm_clear(&sentinel_beams);   /* no beam of an earlier run */
     plasma_floor_tick = UINT32_MAX;
     fx_set_cap(&fx_pool, particle_cap);   /* fx_init restores the whole pool */
@@ -52413,6 +54513,18 @@ resident_fallback:
                         footstep_player_land(impact, floor_feet);
                         player_fall_damage(impact); if(pm_tags) land_freeze=pm_landing_seconds(&pm_kind,impact);   /* bipeds.c :893-940: a hard landing freezes him (the jump timer runs on: :2234-2242) */
                     }
+#if WPN_PC_KINDS == 2
+                    /* OpenCE units/bipeds.c:786-798 globals\distance: kill mid-air past FALL_KILL_SPEED on PC chasms (Gephyrophobia) */
+                    if (!grounded && mp_mode && !mp_level_guest()
+                            && map_current() >= MAP_MP_FIRST
+                            && map_mp_is_pc((int)(map_current() - MAP_MP_FIRST))
+                            && fall_speed > FALL_KILL_SPEED
+                            && !cinema_mode && !cinematic_on && !gameplay.player.dead && !god_active()) {
+                        printf("FALL DISTANCE: airborne %.1f wu/s > %.1f wu/s on PC map\n",
+                               (double)fall_speed, (double)FALL_KILL_SPEED);
+                        gameplay_damage_player(&gameplay, 10000.0f, &combat_world);
+                    }
+#endif
                 } else {
                 fall_speed += AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale() * dt;
                 float end[3] = { feet[0], feet[1], feet[2] - (fall_speed * dt + (grounded ? COLL_STEP : 0.0f)) };
@@ -52577,8 +54689,9 @@ after_input:
                 float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2497-2502) */
                 if (seated_fire) dce_memcpy(muzzle, player_seat_aim.muzzle, sizeof(muzzle));
                 else { player_hand_muzzle(muzzle); fp_marker_probe(); }   /* #195 probe: PARITYTEST only */
-                MUZZLE_FLASH(muzzle, !weapon_hitscan(&weapon),
-                             weapon_trigger(weapon.kind, weapon.last_trigger));
+                if (weapon.kind < WPN_BASE_TYPES)
+                    MUZZLE_FLASH(muzzle, !weapon_hitscan(&weapon),
+                                 weapon_trigger(weapon.kind, weapon.last_trigger));
                 muzzle_light_note(-1, muzzle, weapon.kind);   /* #154 */
                 if(campaign_mode) fire_player_shot(fire_dir, seated_fire ? seat_origin : NULL, seated_fire ? player_seat_aim.muzzle : NULL);
                 else if (ev & WPN_EV_HIT) {
@@ -52595,6 +54708,16 @@ after_input:
             weapon_audio_update(weapon.kind == WPN_PLASMA_PISTOL && !gameplay.player.dead && !cinematic_on && !cinema_mode && !(scam.on && scam.have) &&
                                 (weapon.trigger_state == WPN_TRIGGER_CHARGING || weapon.trigger_state == WPN_TRIGGER_CHARGED),
                                 (ev & WPN_EV_CHARGING) != 0, weapon_charge_sound(weapon.kind), dt);
+#if WPN_PC_KINDS == 2
+            {
+                const int ft_held = weapon.kind == WPN_PC_FLAMETHROWER && !gameplay.player.dead &&
+                                    !cinematic_on && !cinema_mode && !(scam.on && scam.have);
+                const int ft_pilot = ft_held && weapon.mag > 0 && !weapon.overheated &&
+                                     weapon.reload_t <= 0.0f;
+                const int ft_firing = ft_pilot && (fire_held || (ev & WPN_EV_FIRE) != 0);
+                weapon_audio_flame_update(ft_held, ft_firing, ft_pilot, pc_flame_light_tag, dt);
+            }
+#endif
             if ((ev & WPN_EV_RELOAD) && weapon_reload_sound(&weapon)!=WPN_NONE) sfx_play(weapon_reload_sound(&weapon),200,128);
             if (!seated_fire) PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));   /* seated: no first person weapon */
         }
@@ -52603,10 +54726,17 @@ after_input:
              * DC cap: 12 puffs/sec, authored plasma-overheat sheet; no extra emitter bank. */
             static float vent_time;
             if (walk_mode && !cinema_mode && !cinematic_on && !(scam.on && scam.have) && player_vehicle < 0 &&
-                (!campaign_mode || (campaign_armed && !gameplay.player.dead)) && weapon.overheated) {
+                (!campaign_mode || (campaign_armed && !gameplay.player.dead)) && weapon.overheated &&
+                weapon.kind < WPN_BASE_TYPES) {
                 vent_time += dt;
                 if (vent_time >= 1.0f / 12.0f) {
-                    float p[3]; weapon_effect_position(weapon.kind == WPN_PLASMA_PISTOL ? "vent_mid" : "vent", p);
+                    float p[3];
+#if WPN_PC_KINDS == 2
+                    const char *vent_m = (weapon.kind == WPN_PC_FLAMETHROWER || weapon.kind == WPN_PC_FUELROD) ? "steam vent01" : (weapon.kind == WPN_PLASMA_PISTOL ? "vent_mid" : "vent");
+#else
+                    const char *vent_m = weapon.kind == WPN_PLASMA_PISTOL ? "vent_mid" : "vent";
+#endif
+                    weapon_effect_position(vent_m, p);
                     fx_weapon_vent(&fx_pool, p);
                     vent_time = shz_fmodf(vent_time, 1.0f / 12.0f);
                 }
@@ -52614,6 +54744,9 @@ after_input:
         }
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* attachment emitters (CE fidelity plan B1): new particles, then the pool moves */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (g_pc_fx_ready) pc_fx_step_frame(dt);
+#endif
         confetti_frame(dt);   /* GRUNT BIRTHDAY PARTY: the fountain follows its body, emits what is due, ages the pieces */
         update_tracers(dt);
         rumble_tick(dt);
@@ -54055,6 +56188,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         if(!CPERF_OFF(CP_FX)) {   /* CINEMA PERF */
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* the effects of the scene (scripted effect_new) and the placed objects' attachments, as gameplay */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (g_pc_fx_ready) pc_fx_step_frame(dt);
+#endif
         }
         if(model_result<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u (%s) models failed at %.1f s",scene,bsp_name,frame->elapsed);campaign_fail(text);result=-1;break; }
         /* The scene clock holds through EVERY BSP load (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Scene clock across a BSP load"): OpenCE's
@@ -58180,7 +60316,7 @@ typedef struct {
     mp_prediction_host_t prediction;     /* bounded remote positions */
     mp_damage_tx_t damage;               /* reliable aftermath */
     float damage_impulse[3];             /* per-hit callback scratch, wu/s */
-    uint32_t item_mask[MP_ITEM_SYNC_WORDS], item_ms;   /* ITEMS as last sent to this guest */
+    uint32_t item_mask[MP_ITEM_SYNC_MAX_WORDS], item_ms;   /* ITEMS as last sent to this guest */
     uint32_t rules_sig, rules_ms;        /* RULES as last sent to this guest */
     uint32_t blast_ms;                   /* the last BLAST sent to a modem guest */
     uint8_t item_valid, rules_valid, nv_seated;   /* nv_seated: its actor had a seat last tick */
@@ -58202,7 +60338,7 @@ typedef struct {
     uint8_t guest_valid, item_dirty, damage_velocity_valid, damage_hit_valid;
     uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
     mp_input_t outgoing;                 /* guest controls/history/cadence */
-    uint32_t item_mask[MP_ITEM_SYNC_WORDS], item_tick;   /* guest: ITEMS shown spots (and the gate's bit), newest tick */
+    uint32_t item_mask[MP_ITEM_SYNC_MAX_WORDS], item_tick;   /* guest: ITEMS shown spots (and the gate's bit), newest tick */
     uint32_t prop_mask[MP_ITEM_SYNC_WORDS];   /* destroyed explosive props: host's own, guest's applied */
     uint8_t props_known;                 /* guest: the first ITEMS has set prop_mask */
     int8_t guest_selected;   /* the hand of the last applied SNAP: mp_guest_own_shot */
@@ -58296,8 +60432,8 @@ _Static_assert(GP_MP_FACTION0 + MP_MAX_PLAYERS - 1 <= GP_MP_FACTION_SLOTS,
                "every game slot's faction has a team row (gameplay.h)");
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 #if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
-/* 32 native players: 122,496 B on the SH-4, taken from the heap for the match only. */
-_Static_assert(sizeof(mp_native_t) <= 120u * 1024u, "native POC match-state ceiling");
+/* 32 native players: 122,496 B on the SH-4 (+ optional PC weapon slots), taken from the heap for the match only. */
+_Static_assert(sizeof(mp_native_t) <= (120u + (WPN_PC_KINDS ? 4u : 0u)) * 1024u, "native POC match-state ceiling");
 #else
 _Static_assert(sizeof(mp_native_t)<=96u*1024u,"native POC match-state ceiling");
 #endif
@@ -58794,7 +60930,7 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
             float pos[3], radius;
             if (mp_blast_take(data, len, tag, pos, &radius)) mp_fx_show_blast(pos, radius);
         }
-        if (kind == NET_K_ITEMS && mp_item_sync_take(r->online.item_mask, &r->online.item_tick, nonce, t->match.seed, data, len))
+        if (kind == NET_K_ITEMS && mp_item_sync_take_n(r->online.item_mask, MP_ITEM_SYNC_MAX_WORDS, &r->online.item_tick, nonce, t->match.seed, data, len))
             r->online.item_dirty = 1;
         if (kind == NET_K_DAMAGE) accepted = mp_damage_receive(&r->online.damage_rx, nonce, t->match.seed, data, len);
         if (accepted) (void)mp_net_playing(t, 0);
@@ -59069,7 +61205,16 @@ static uint32_t mp_item_model(const mp_run_t *r, int path) {
 }
 /* level_multiplayer, after the parse: the Slayer spots and each path's object tag by its name (the tag index is open). */
 static void mp_items_resolve(mp_run_t *r) {
-    mp_items_build(&r->items, &r->ng, MP_GT_SLAYER);
+    int gt = MP_GT_SLAYER;
+#if WPN_PC_KINDS == 2
+    if (mp_mode != 3 && map_current() >= MAP_MP_FIRST
+            && map_mp_is_pc((int)(map_current() - MAP_MP_FIRST))) {
+        mp_variant_t iv;
+        mp_type_variant(&iv, r->type);
+        gt = pc_vehicle_mode_to_gt(iv.mode);
+    }
+#endif
+    mp_items_build(&r->items, &r->ng, gt);
     for (int k = 0; k < MP_ITEM_PATHS; k++) {
         const char *path = k < (int)r->ng.h->paths ? mp_netgame_path(&r->ng, k) : NULL;
         r->item_tag[k] = path ? named_tag("paew", path) : UINT32_MAX;   /* classes stored reversed: weap, eqip */
@@ -59504,22 +61649,39 @@ static void mp_vehicles_filter(void) {
     const int online_set = mp_mode != 2 || !mp_run ? set : !(tf & NET_LIMIT_VEHICLES) ? MP_VEH_SET_NONE : MP_LEVEL_VEHICLE_SET >= 0 ? set : (int)net_limit_vehicle_set(tf);
 #endif
     const int h2_arena = mp_hosted_arena();
+    const int pc_map = mp_mode != 0 && map_current() >= MAP_MP_FIRST && map_mp_is_pc((int)(map_current() - MAP_MP_FIRST));
     unsigned kept = 0, unnamed = 0, per[MP_VEH_TYPES + 1] = { 0 };
     mp_veh_allowed = 0;
+    pc_rwarthog_type_mask = 0u;
+    for (unsigned ti = 0; ti < vehicle_defs.type_count && ti < 32u; ti++) {
+        if (pc_rwarthog_is_vehicle_name(asset_tag_name(vehicle_defs.types[ti].vehi_tag)))
+            pc_rwarthog_type_mask |= 1u << ti;
+    }
     for (unsigned pi = 0; pi < vehicle_defs.placement_count && pi < 64u; pi++) {
         const unsigned t = vehicle_defs.placements[pi].type;
         const char *name = t < vehicle_defs.type_count ? asset_tag_name(vehicle_defs.types[t].vehi_tag) : NULL;
         if (!name) { unnamed++; continue; }   /* no tag name in tagindex.bin: not placed (closed, so a missing name never puts the whole Default set down) */
         const int type = mp_vehicle_type_of_name(name);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        const int gt = mp_live ? pc_vehicle_mode_to_gt(mp_live->game.v.mode) : MP_GT_SLAYER;
+        if (!pc_map) {
+            if (!mp_vehicle_arena_allowed(online_set, type, h2_arena)) continue;
+        } else if (!pc_vehicle_placement_allowed(online_set, type, h2_arena, pc_map,
+                                                 vehicle_defs.placements[pi].mp_spawn_flags, gt)) {
+            continue;
+        }
+#else
         if (!mp_vehicle_arena_allowed(online_set, type, h2_arena)) continue;
+#endif
         if (!mp_vehicle_game_type_ok(vehicle_defs.placements[pi].flags, mp_live ? mp_mode_start_type(mp_live->game.v.mode) : MP_GT_SLAYER)) continue;   /* #185 */
         mp_veh_allowed |= 1ull << pi;
         kept++;
         per[type >= 0 ? type : MP_VEH_TYPES]++;
     }
     mp_vehicle_soft_on = per[MP_VEH_GHOST] && per[MP_VEH_SCORPION];
-    printf("MP vehicles: set %d, %u of %u placements (warthog %u, ghost %u, scorpion %u, other %u, no name %u)\n", online_set, kept, (unsigned)vehicle_defs.placement_count,
-           per[MP_VEH_WARTHOG], per[MP_VEH_GHOST], per[MP_VEH_SCORPION], kept - per[MP_VEH_WARTHOG] - per[MP_VEH_GHOST] - per[MP_VEH_SCORPION], unnamed);
+    printf("MP vehicles: set %d, %u of %u placements (warthog %u, rwarthog %u, ghost %u, scorpion %u, banshee %u, turret %u, other %u, no name %u)\n",
+           online_set, kept, (unsigned)vehicle_defs.placement_count,
+           per[MP_VEH_WARTHOG], per[MP_VEH_ROCKET_WARTHOG], per[MP_VEH_GHOST], per[MP_VEH_SCORPION], per[MP_VEH_BANSHEE], per[MP_VEH_GUN_TURRET], per[MP_VEH_TYPES], unnamed);
     if (per[MP_VEH_GUN_TURRET])
         mp_turret_report(per[MP_VEH_GUN_TURRET]);
 }
@@ -62000,8 +64162,28 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
         const shz_vec3_t dirv = shz_vec3_from_sincos(y, pt); const float dir[3] = { dirv.x, dirv.y, dirv.z };   /* where it looks: the skill's aim error is in aim_at */
         const wpn_def_t *gdef = gk < WPN_TYPES ? weapon_def(gk) : NULL;
+#if WPN_PC_KINDS == 2
+        float fire_dir[3] = { dir[0], dir[1], dir[2] };
+        int frg_ok = 1;
+        if (gk == WPN_PC_FUELROD && r->bot[b].target != MP_NONE) {
+            const mp_body_t *tb = &r->body[r->bot[b].target];
+            const float tgt[3] = { tb->pos[0], tb->pos[1], tb->pos[2] + 0.45f };
+            pc_frg_ai_aim_t frg_aim;
+            if (pc_frg_solve_ballistic_aim(eye, tgt, tb->vel, 1.0f, 0.85f, &frg_aim) &&
+                frg_aim.in_range && frg_aim.splash_safe && !frg_aim.clamped) {
+                dce_memcpy(fire_dir, frg_aim.aim_dir, sizeof(fire_dir));
+            } else {
+                frg_ok = 0;
+            }
+        }
+        if (frg_ok) {
+            for (int k = 0; k < shots; k++) mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(gk < WPN_TYPES ? r->camo_ding[gk] : 0.0f, gdef ? gdef->flags : 0u));   /* game_engine.c:5512-5551, per shot */
+            for (int k = 0; k < shots; k++) mp_fire_as_actor(gk, 0, eye, fire_dir, s, (uint32_t)gameplay.tick * 2654435761u + (uint32_t)p * 40503u + (uint32_t)k, r->guns[gk].automatic);
+        }
+#else
         for (int k = 0; k < shots; k++) mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(gk < WPN_TYPES ? r->camo_ding[gk] : 0.0f, gdef ? gdef->flags : 0u));   /* game_engine.c:5512-5551, per shot */
         for (int k = 0; k < shots; k++) mp_fire_as_actor(gk, 0, eye, dir, s, (uint32_t)gameplay.tick * 2654435761u + (uint32_t)p * 40503u + (uint32_t)k, r->guns[gk].automatic);
+#endif
     }
 }
 
@@ -63650,7 +65832,8 @@ static void mp_level_step(mp_run_t *r) {
 
 /* Host authority over the floor; guest only mirrors it. A rerolled model on a multi-item
  * collection and death drops are not carried (F-NET-GUEST-ITEMS). */
-_Static_assert(MP_ITEMS_MAX <= MP_ITEM_SYNC_GATE_BIT && MP_ITEM_SYNC_GATE_BIT < 32u * MP_ITEM_SYNC_WORDS, "ITEMS: every spot, then the gate's bit, in the frame's words");
+_Static_assert(MP_ITEM_SYNC_GATE_BIT < 32u * MP_ITEM_SYNC_WORDS, "ITEMS: gate bit in vanilla words");
+_Static_assert(MP_ITEMS_MAX <= MP_ITEM_SYNC_GATE_BIT || (MP_ITEMS_MAX - MP_ITEM_SYNC_GATE_BIT) <= 32u * (MP_ITEM_SYNC_MAX_WORDS - MP_ITEM_SYNC_WORDS), "ITEMS: every spot fits in vanilla words 0..2 or PC tail words 4..5");
 /* A guest has seen explosive prop n destroyed. fresh: it was already gone when this guest first
  * heard the host (no blast then). The prop is hidden (no longer solid or drawn) and its blast
  * plays. */
@@ -63695,16 +65878,19 @@ static void mp_level_items_sync(mp_run_t *r) {
         r->online.item_dirty = 0; mp_items_bind(r);
         for (unsigned s = 0; s < r->items.count && s < MP_ITEMS_MAX; s++) {
             const int at = r->items.spot[s].placement;
-            if (at >= 0) placements[at].hidden = !mp_item_sync_bit(r->online.item_mask, s);
+            if (at >= 0) placements[at].hidden = !mp_item_sync_bit_n(r->online.item_mask, MP_ITEM_SYNC_MAX_WORDS, mp_item_sync_spot_bit(s));
         }
         mp_gate_heard(mp_item_sync_bit(r->online.item_mask, MP_ITEM_SYNC_GATE_BIT));   /* #569: the host's gate */
         mp_level_props_apply(r);   /* #580: explosive props the host has destroyed */
         return;
     }
-    uint32_t mask[MP_ITEM_SYNC_WORDS] = {0};
+    uint32_t mask[MP_ITEM_SYNC_MAX_WORDS] = {0};
+    const unsigned words = r->items.count > MP_ITEM_SYNC_GATE_BIT ? MP_ITEM_SYNC_MAX_WORDS : MP_ITEM_SYNC_WORDS;
+    const unsigned nbytes = 12u + 4u * words;
     for (unsigned s = 0; s < r->items.count && s < MP_ITEMS_MAX; s++) {
         const int at = r->items.spot[s].placement;
-        if (at >= 0 && !placements[at].hidden) mask[s >> 5] |= UINT32_C(1) << (s & 31u);
+        const unsigned bit = mp_item_sync_spot_bit(s);
+        if (at >= 0 && !placements[at].hidden) mask[bit >> 5] |= UINT32_C(1) << (bit & 31u);
     }
     if (mp_gate.open) mask[MP_ITEM_SYNC_GATE_BIT >> 5] |= UINT32_C(1) << (MP_ITEM_SYNC_GATE_BIT & 31u);
     for (unsigned w = 0; w < MP_ITEM_SYNC_WORDS; w++)
@@ -63713,13 +65899,13 @@ static void mp_level_items_sync(mp_run_t *r) {
     for (unsigned g = 1; g < r->online.ticket.humans; g++) {
         mp_remote_t *o = &r->online.remote[g - 1];
         if (!mp_net_slot_live(&r->online.ticket, g)) continue;
-        const int changed = memcmp(mask, o->item_mask, sizeof(mask)) != 0;
+        const int changed = memcmp(mask, o->item_mask, words * sizeof(uint32_t)) != 0;
         const int props = mp_item_sync_props_differ(mask, o->item_mask);
         if (!mp_item_sync_due_props(o->item_valid, changed, props, o->item_ms, now)) continue;
-        uint8_t data[MP_ITEM_SYNC_BYTES];
-        mp_item_sync_put(data, r->online.ticket.nonce[g], r->online.ticket.match.seed, (uint32_t)r->match.game.tick + r->end_ticks, mask);
+        uint8_t data[MP_ITEM_SYNC_MAX_BYTES];
+        mp_item_sync_put_n(data, r->online.ticket.nonce[g], r->online.ticket.match.seed, (uint32_t)r->match.game.tick + r->end_ticks, mask, words);
         dce_memcpy(o->item_mask, mask, sizeof(mask)); o->item_ms = now; o->item_valid = 1;
-        (void)mp_net_send(&r->online.ticket, g, NET_K_ITEMS, data, sizeof data);
+        (void)mp_net_send(&r->online.ticket, g, NET_K_ITEMS, data, nbytes);
     }
 }
 
@@ -65303,6 +67489,7 @@ static int level_multiplayer_body(const controls_t *controls, const video_t *vid
             if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) dce_memset(&r->nav, 0, sizeof(r->nav));
             if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
         }
+        if (!native_probe) r->type = (uint8_t)(mp_type_valid(type) ? type : MP_TYPE_SLAYER);
         mp_items_resolve(r);
 #if OCEAN_GALLERY
         if (og_scene_on()) r->items.count = 0;   /* no map weapons, powerups or grenades: nothing spawns, nothing is bound */

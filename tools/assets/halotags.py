@@ -304,7 +304,7 @@ def config():
             if "=" in line and not line.startswith("#"):
                 k, v = line.split("=", 1)
                 cfg[k.strip()] = v.strip()
-    cfg.update({k: v for k, v in os.environ.items() if k in ("HALO_XISO", "HALO2_XISO", "FFMPEG")})   # the environment wins over config/config.local
+    cfg.update({k: v for k, v in os.environ.items() if k in ("HALO_XISO", "HALO2_XISO", "HALO_PC_DIR", "FFMPEG")})   # the environment wins over config/config.local
     return cfg
 
 
@@ -316,6 +316,9 @@ def audio_dir(name="a10"):
 
 def load_map(name="a10"):
     """Decompressed map is cached next to build output (reading 175MB from the ISO is slow)."""
+    import pc_map
+    if name in pc_map.PC_MP_MAPS:
+        return pc_map.load_pc_map(name)
     image = config().get("HALO_XISO")
     if not image:
         raise MissingConfig("HALO_XISO not set (environment variable, or config/config.local: the launcher's setup writes it)")

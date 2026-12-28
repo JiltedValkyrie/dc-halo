@@ -29,7 +29,7 @@ MP_OUTPOST_CUT = $(if $(MP_OUTPOST_FF),,$(MP_OUTPOST_OBJS))
 # campaign OCEAN flag (Makefile CAMPAIGN_OCEAN) never reaches the match ELF, mp.mk
 # OCEAN_GALLERY adds its own.
 MP_CUT_OBJS = build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o \
-              build/mp/pvr_fx.o build/mp/ocean_water.o build/mp/sh4der_lens.o \
+              build/mp/pvr_fx.o build/mp/ocean_water.o build/mp/pc_water.o build/mp/pc_flame.o build/mp/pc_fuelrod.o build/mp/sh4der_lens.o \
               build/mp/hacc_bloom.o build/mp/film_grain.o $(MP_OUTPOST_CUT)
 MP_OBJS      = $(filter-out $(MP_CUT_OBJS),$(patsubst build/%,build/mp/%,$(OBJS)))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
@@ -99,7 +99,7 @@ MP_FLAGS += -DDCE_OPENCE=1
 endif
 # MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h) and the MULTIPLAYER
 # HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks) and the typed-direct host's public-address lookup (F-MP-PUBADDR)
-MP_ONLY_OBJS = build/mp/kos_net_tcp.o build/mp/kos_cdrom.o build/mp/mp_net_vehicles.o build/mp/net_kos.o build/mp/menu_net.o build/mp/mp_data_kos.o build/mp/net_manifest_io.o build/mp/pubaddr.o
+MP_ONLY_OBJS = build/mp/kos_net_tcp.o build/mp/kos_cdrom.o build/mp/mp_net_vehicles.o build/mp/net_kos.o build/mp/menu_net.o build/mp/mp_data_kos.o build/mp/net_manifest_io.o build/mp/pubaddr.o build/mp/pc_flame.o build/mp/pc_fuelrod.o
 ifeq ($(MP_OPENCE),1)
 MP_ONLY_OBJS += build/mp/opence_session.o build/mp/opence_transport.o build/mp/opence_content.o build/mp/opence_content_kos.o build/mp/opence_lobby.o
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
@@ -220,8 +220,8 @@ $(MP_OCEAN_STAMP): FORCE
 build/mp/level.o: $(MP_OCEAN_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DOCEAN_SCENE=$(OCEAN_SCENE)
 ifeq ($(OCEAN_GALLERY),1)
-MP_ONLY_OBJS += build/mp/ocean_water.o
-build/mp/level.o build/mp/ocean_water.o build/mp/ambient.o: EXTRA_CFLAGS += -DOCEAN_GALLERY=1
+MP_ONLY_OBJS += build/mp/ocean_water.o build/mp/pc_water.o
+build/mp/level.o build/mp/ocean_water.o build/mp/pc_water.o build/mp/ambient.o: EXTRA_CFLAGS += -DOCEAN_GALLERY=1
 endif
 build/mp/ambient.o: $(MP_OCEAN_STAMP)
 # SERIAL_VERBOSE from the MP image's name, its own stamp (the campaign stamp keeps the campaign value)
@@ -443,6 +443,8 @@ mp-release-switch-gate:
 disc-mp-switch-gate:
 	"$(PYTHON)" tools/release_gate.py switches --cdi "$(CDI_OUT)" --set "MP_CHUPATHINGY=$(MP_CHUPATHINGY)" $(foreach v,$(MP_RELEASE_SWITCHES),--set "$(v)=$($(v))")
 
+MP_DISC_NAME   ?= HALO DCE MP
+MP_DISC_SERIAL ?= HALODCE001
 mp-disc: mp-release-switch-gate $(MP_TARGET)
 	@case "$(MP_CDI_OUT)" in *-PARITYTEST.cdi) ;; *) echo "mp-disc: $(MP_CDI_OUT) must end in -PARITYTEST.cdi (the MP image is a Parity test image)"; exit 1 ;; esac
 	@test ! -e "$(MP_CDI_OUT)" || { echo "mp-disc: $(MP_CDI_OUT) exists; give another MP_CDI_OUT (an image is never overwritten)"; exit 1; }
@@ -459,7 +461,7 @@ ifeq ($(MP_CHUPATHINGY),1)
 endif
 	$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),"$(PYTHON)" tools/net/stage_directory_config.py --disc "$(MP_DISC_ASSETS)" build/mp/directory --config "$(DIRECTORY_CONFIG_FILE)" >> build/mp/exec_files.txt)   # #339: DIRDCE.CFG, warns when unset
 	$(PYTHON) tools/check_disc_tail.py "$(MP_DISC_ASSETS)"
-	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(tr -d '\r' < build/mp/exec_files.txt)
+	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "$(MP_DISC_NAME)" -s "$(MP_DISC_SERIAL)" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(tr -d '\r' < build/mp/exec_files.txt)
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"
 
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output

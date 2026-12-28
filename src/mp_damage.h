@@ -8,6 +8,7 @@
 #define DCE_MP_DAMAGE_H
 #include "net_proto.h"
 #include "net_snap.h"
+#include "weapon.h"
 #include "dce_mem.h"
 
 #define MP_DAMAGE_QUEUE 32u
@@ -179,9 +180,27 @@ static inline unsigned mp_damage_ack_send(mp_damage_rx_t *r, uint32_t nonce, uin
 #define MP_ITEM_SYNC_GATE_BIT 72u
 #define MP_ITEM_SYNC_PROP_BIT 73u
 #define MP_ITEM_SYNC_PROP_MAX (32u * MP_ITEM_SYNC_WORDS - MP_ITEM_SYNC_PROP_BIT)
+#if defined(WPN_PC_KINDS) && WPN_PC_KINDS >= 2
+/* Halo PC maps (icefields 104, infinity 77): keep words 0..3 100% wire-compatible with
+ * vanilla (spots 0..71, gate bit 72, props 73..127) and carry extra PC spots 72..111 in
+ * optional words 4..5 (bits 128..167), sent only when item count > 72. */
+#define MP_ITEM_SYNC_MAX_WORDS 6u
+#define MP_ITEM_SYNC_MAX_BYTES (12u + 4u * MP_ITEM_SYNC_MAX_WORDS)
+#define MP_ITEM_SYNC_PC_EXTRA_BIT 128u
+#else
+#define MP_ITEM_SYNC_MAX_WORDS MP_ITEM_SYNC_WORDS
+#define MP_ITEM_SYNC_MAX_BYTES MP_ITEM_SYNC_BYTES
+#endif
 #define MP_ITEM_SYNC_REPEAT_MS 1000u
 #define MP_ITEM_SYNC_MIN_MS 250u
 #define MP_ITEM_SYNC_PROP_MIN_MS 100u
+static inline unsigned mp_item_sync_spot_bit(unsigned s) {
+#if defined(WPN_PC_KINDS) && WPN_PC_KINDS >= 2
+    return s < MP_ITEM_SYNC_GATE_BIT ? s : (MP_ITEM_SYNC_PC_EXTRA_BIT + (s - MP_ITEM_SYNC_GATE_BIT));
+#else
+    return s;
+#endif
+}
 static inline int mp_item_sync_due(int valid, int changed, uint32_t last, uint32_t now) {
     const uint32_t age = now - last;
     return !valid || age >= MP_ITEM_SYNC_REPEAT_MS || (changed && age >= MP_ITEM_SYNC_MIN_MS);
@@ -194,21 +213,39 @@ static inline int mp_item_sync_due_props(int valid, int changed, int props_chang
         return 1;
     return mp_item_sync_due(valid, changed, last, now);
 }
-static inline void mp_item_sync_put(uint8_t out[MP_ITEM_SYNC_BYTES], uint32_t nonce, uint32_t seed, uint32_t tick, const uint32_t mask[MP_ITEM_SYNC_WORDS]) {
+static inline void mp_item_sync_put_n(uint8_t *out, uint32_t nonce, uint32_t seed, uint32_t tick,
+        const uint32_t *mask, unsigned words) {
     net_put32(out, nonce); net_put32(out + 4, seed); net_put32(out + 8, tick);
-    for (unsigned w = 0; w < MP_ITEM_SYNC_WORDS; w++) net_put32(out + 12 + 4 * w, mask[w]);
+    for (unsigned w = 0; w < words; w++) net_put32(out + 12 + 4 * w, mask[w]);
 }
-/* Rejects wrong size, session or an older tick; *newest keeps order under reordering. */
-static inline int mp_item_sync_take(uint32_t mask[MP_ITEM_SYNC_WORDS], uint32_t *newest, uint32_t nonce, uint32_t seed, const uint8_t *data, unsigned len) {
-    if (len != MP_ITEM_SYNC_BYTES || net_get32(data) != nonce || net_get32(data + 4) != seed) return 0;
+static inline void mp_item_sync_put(uint8_t out[MP_ITEM_SYNC_BYTES], uint32_t nonce, uint32_t seed, uint32_t tick, const uint32_t mask[MP_ITEM_SYNC_WORDS]) {
+    mp_item_sync_put_n(out, nonce, seed, tick, mask, MP_ITEM_SYNC_WORDS);
+}
+/* Accepts vanilla 4-word (28 B) frames and, when max_words >= 6, PC 6-word (36 B) frames. */
+static inline int mp_item_sync_take_n(uint32_t *mask, unsigned max_words, uint32_t *newest,
+        uint32_t nonce, uint32_t seed, const uint8_t *data, unsigned len) {
+    unsigned words = 0u;
+    if (len == MP_ITEM_SYNC_BYTES) words = MP_ITEM_SYNC_WORDS;
+    else if (max_words >= MP_ITEM_SYNC_MAX_WORDS && len == MP_ITEM_SYNC_MAX_BYTES)
+        words = MP_ITEM_SYNC_MAX_WORDS;
+    else return 0;
+    if (net_get32(data) != nonce || net_get32(data + 4) != seed) return 0;
     const uint32_t tick = net_get32(data + 8);
     if (tick - *newest >= UINT32_C(0x80000000)) return 0;
     *newest = tick;
-    for (unsigned w = 0; w < MP_ITEM_SYNC_WORDS; w++) mask[w] = net_get32(data + 12 + 4 * w);
+    for (unsigned w = 0; w < words; w++) mask[w] = net_get32(data + 12 + 4 * w);
+    for (unsigned w = words; w < max_words; w++) mask[w] = 0u;
     return 1;
 }
+/* Rejects wrong size, session or an older tick; *newest keeps order under reordering. */
+static inline int mp_item_sync_take(uint32_t mask[MP_ITEM_SYNC_WORDS], uint32_t *newest, uint32_t nonce, uint32_t seed, const uint8_t *data, unsigned len) {
+    return mp_item_sync_take_n(mask, MP_ITEM_SYNC_WORDS, newest, nonce, seed, data, len);
+}
+static inline int mp_item_sync_bit_n(const uint32_t *mask, unsigned words, unsigned bit) {
+    return bit < 32u * words && (mask[bit >> 5] >> (bit & 31u) & 1u);
+}
 static inline int mp_item_sync_bit(const uint32_t mask[MP_ITEM_SYNC_WORDS], unsigned bit) {
-    return bit < 32u * MP_ITEM_SYNC_WORDS && (mask[bit >> 5] >> (bit & 31u) & 1u);
+    return mp_item_sync_bit_n(mask, MP_ITEM_SYNC_WORDS, bit);
 }
 /* Explosive prop n (0 .. MP_ITEM_SYNC_PROP_MAX - 1) of the mask. */
 static inline int mp_item_sync_prop(const uint32_t mask[MP_ITEM_SYNC_WORDS], unsigned n) {

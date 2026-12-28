@@ -80,30 +80,51 @@ static const map_mp_t mp_maps[MAP_MP_COUNT] = {
     { { "headlong", "HEADLONG", 3, 0, 1, { "headlong" } }, "bloodgulch", "mpgame_headlong.bin", "mpnav_headlong.bin", "vehicles_headlong.bin", "headlong" },
     { { "waterworks", "WATERWORKS", 3, 0, 1, { "waterworks" } }, "bloodgulch", "mpgame_waterworks.bin", "mpnav_waterworks.bin", "vehicles_waterworks.bin", "waterworks" },
     { { "h2_beavercreek", "BEAVER CREEK", 3, 0, 1, { "h2_beavercreek" } }, "hangemhigh", "mpgame_h2_beavercreek.bin", "mpnav_h2_beavercreek.bin", NULL, NULL },
+    /* Optional Halo CE Retail PC exclusive maps (mp_maps.py MP_PC_MAPS), fixed rows 34-39 so vanilla row indices 0-33 stay byte-identical. */
+    { { "dangercanyon", "DANGER CANYON", 3, 0, 1, { "dangercanyon" } }, "dangercanyon", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "deathisland", "DEATH ISLAND", 3, 0, 1, { "deathisland" } }, "deathisland", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "gephyrophobia", "GEPHYROPHOBIA", 3, 0, 1, { "gephyrophobia" } }, "gephyrophobia", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "icefields", "ICE FIELDS", 3, 0, 1, { "icefields" } }, "icefields", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "infinity", "INFINITY", 3, 0, 1, { "infinity" } }, "infinity", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "timberland", "TIMBERLAND", 3, 0, 1, { "timberland" } }, "timberland", "mpgame.bin", "mpnav.bin", NULL, NULL },
 };
-_Static_assert(MAP_MP_PACK_COUNT == 9 && MAP_MP_RETAIL_COUNT == 21
-               && MAP_MP_COUNT == MAP_MP_RETAIL_COUNT + MAP_MP_PACK_COUNT + 4,
-               "mp_data.h MP_DATA_PACK_* and menu.h MENU_MP_PACK_* name the Map Pack rows");
+_Static_assert(MAP_MP_PACK_COUNT == 9 && MAP_MP_RETAIL_COUNT == 21 && MAP_MP_PC_COUNT == 6
+               && MAP_MP_PC_FIRST == MAP_MP_RETAIL_COUNT + MAP_MP_PACK_COUNT + 4
+               && MAP_MP_COUNT == MAP_MP_PC_FIRST + MAP_MP_PC_COUNT,
+               "mp_data.h MP_DATA_PACK_* and menu.h MENU_MP_PACK_* name the Map Pack and PC rows");
 static uint32_t mp_pack_mask;   /* bit i - MAP_MP_RETAIL_COUNT: that Map Pack row's netgame file is on the disc (map_mp_scan) */
+static uint32_t mp_pc_mask;     /* bit i - MAP_MP_PC_FIRST: that Halo PC exclusive row's netgame file is on the disc (map_mp_scan) */
 int map_mp_installed(int i) {
     if (i < 0 || i >= MAP_MP_COUNT)
         return 0;
+    if (i >= MAP_MP_PC_FIRST)
+        return (mp_pc_mask >> (i - MAP_MP_PC_FIRST)) & 1u;
     if (i < MAP_MP_RETAIL_COUNT || i >= MAP_MP_RETAIL_COUNT + MAP_MP_PACK_COUNT)
         return 1;   /* a retail row */
     return (mp_pack_mask >> (i - MAP_MP_RETAIL_COUNT)) & 1u;
 }
 void map_mp_scan(void) {
-    uint32_t mask = 0;
+    uint32_t mask = 0, pc_mask = 0;
     for (int i = MAP_MP_RETAIL_COUNT; i < MAP_MP_RETAIL_COUNT + MAP_MP_PACK_COUNT; i++) {
         char path[48];
         struct stat st;
         snprintf(path, sizeof(path), "/cd/%s/%s", mp_maps[i].folder, mp_maps[i].netgame);
         if (stat(path, &st) == 0) mask |= 1u << (i - MAP_MP_RETAIL_COUNT);
     }
+    for (int i = MAP_MP_PC_FIRST; i < MAP_MP_PC_FIRST + MAP_MP_PC_COUNT; i++) {
+        char path[48];
+        struct stat st;
+        snprintf(path, sizeof(path), "/cd/%s/%s", mp_maps[i].folder, mp_maps[i].netgame);
+        if (stat(path, &st) == 0) pc_mask |= 1u << (i - MAP_MP_PC_FIRST);
+    }
     if (mask != mp_pack_mask)   /* once per change */
         printf("MAP PACK: %d of %d Map Pack maps on this disc (mask 0x%03X)\n",
                __builtin_popcount(mask), MAP_MP_PACK_COUNT, (unsigned)mask);
+    if (pc_mask != mp_pc_mask)
+        printf("HALO PC: %d of %d PC exclusive maps on this disc (mask 0x%02X)\n",
+               __builtin_popcount(pc_mask), MAP_MP_PC_COUNT, (unsigned)pc_mask);
     mp_pack_mask = mask;
+    mp_pc_mask = pc_mask;
 }
 #define MAP_ROOT_BYTES 24   /* "/cd/boardingaction" + NUL = 19 (the campaign ELF: 16, unchanged) */
 _Static_assert(sizeof("/cd/boardingaction") <= MAP_ROOT_BYTES, "map.c root holds every MP folder");

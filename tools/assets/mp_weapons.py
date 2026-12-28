@@ -49,6 +49,10 @@ def main(argv):
             raise SystemExit(f"mp_weapons: {name}: {variants} actor variants, the match holds 8 (src/weapon.c MAX_VARIANTS)")
         size = mp_h2_weapons.apply(name, ROOT / "assets_build" / name / "weapons.bin", [h2 for h2, host in mp_maps.MP_H2_HOSTED.items() if host == name])
         print(f"mp_weapons: {name}: weapons.bin with the Halo 2 kinds, {size} bytes")
+    if name in mp_maps.MP_PC_MAPS:
+        import pc_weapons
+        stats = pc_weapons.append_pc_trailer(name, ROOT / "assets_build" / name / "weapons.bin")
+        print(f"mp_weapons: {name}: appended PCW1 trailer ({stats['weapons']}w {stats['triggers']}t {stats['projectiles']}p {stats['damages']}d {stats['responses']}r {stats['items']}i, {stats['bytes']} B)")
     m = ht.load_map(name)
     rows = camo_rows(m)
     data = pack(rows)

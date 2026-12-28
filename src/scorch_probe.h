@@ -102,7 +102,7 @@ static inline void scorch_decal_frame(const float n[3], float rot, float t[3], f
     float rx, ry, rz;
     if (shz_fabsf(nz) < 0.9f) { rx = -ny; ry = nx; rz = 0.0f; }
     else { rx = 0.0f; ry = -nz; rz = ny; }
-    const float rl = shz_invf_fsrra(shz_mag_sqr3f(rx, ry, rz));
+    const float rl = shz_inv_sqrtf(shz_mag_sqr3f(rx, ry, rz));
     rx *= rl; ry *= rl; rz *= rl;
     const float bx = ny * rz - nz * ry, by = nz * rx - nx * rz, bz = nx * ry - ny * rx;
     const shz_sincos_t spin = shz_sincosf(rot);

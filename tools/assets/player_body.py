@@ -59,6 +59,18 @@ S_KILL_FRONT_GUT = (2 * 4 + 0) * 11 + 0   # OpenCE models/model_animations.c: ((
 CC_COPY_DATA_INDEX = 0xC0   # convert_bitmaps.py CC_COPY_DATA_INDEX: data indices 0xC0..0xEF are the armour copies of the change colours (CC_COPY_ROWS 0x30)
 HERO512_DATA_INDEX = 0xB0   # convert_bitmaps.py: the cutscene-only 512 px VQ second entry of the Chief's and Cortana's base maps (tests/test_chief_body.py pins the value)
 PLAYER_BODY_LIMIT = 1048576
+# Halo CE Retail PC cyborg antr carries extra flamethrower + plasma_cannon animations (~968 KB graph + ~197 KB mesh = ~1148 KB);
+# keep PLAYER_BODY_LIMIT at 1 MiB for all Xbox campaign/MP maps and raise the ceiling only for PC MP maps.
+PC_PLAYER_BODY_LIMIT = 1280 * 1024
+
+
+def limit_for(name):
+    """Per-map player body RAM ceiling: 1 MiB for all Xbox campaign/MP maps, PC_PLAYER_BODY_LIMIT for PC MP maps."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import pc_map
+    return PC_PLAYER_BODY_LIMIT if name in pc_map.PC_MP_MAPS else PLAYER_BODY_LIMIT
 
 
 def read_index(path, magic):
@@ -145,7 +157,8 @@ def report(name, assets=None):
     root = Path(assets) if assets else ROOT / "assets_build" / name
     names = tag_names(root)
     model_tag, graph_tag, bipd_tag = (names.get((cls, BODY)) for cls in ("mode", "antr", "bipd"))
-    r = {"map": name, "model_tag": model_tag, "graph_tag": graph_tag, "bipd_tag": bipd_tag, "limit": PLAYER_BODY_LIMIT, "problems": []}
+    limit = limit_for(name)
+    r = {"map": name, "model_tag": model_tag, "graph_tag": graph_tag, "bipd_tag": bipd_tag, "limit": limit, "problems": []}
     problems = r["problems"]
     if model_tag is None or graph_tag is None:
         problems.append(f"tagindex has no model / antr named {BODY}")
@@ -257,9 +270,10 @@ def check(name, assets=None):
     r = report(name, assets)
     if r["problems"]:
         raise ValueError(f"{name}: the player body is incomplete: " + "; ".join(r["problems"]))
-    if r["ram_bytes"] > PLAYER_BODY_LIMIT:
+    limit = r["limit"]
+    if r["ram_bytes"] > limit:
         raise ValueError(f"{name}: the player body takes {r['ram_bytes']} B (mesh {r['model_bytes']}, graph {r['graph_bytes']}, "
-                         f"rows {r['damage_bytes'] + r['stance_bytes'] + r['map_bytes']}), over the {PLAYER_BODY_LIMIT} B limit: "
+                         f"rows {r['damage_bytes'] + r['stance_bytes'] + r['map_bytes']}), over the {limit} B limit: "
                          f"use the camera-only dead camera (tools/assets/player_body.py)")
     return r
 

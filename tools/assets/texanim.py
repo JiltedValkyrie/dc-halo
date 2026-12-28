@@ -162,6 +162,8 @@ def shader_record(shader, index, model=False):
         return None, shader.cls
     if cb.surf_scroll(shader):
         return None, "surf (convert_bsp.surf_scroll)"
+    if cb.river_flow(shader):
+        return None, "flow (convert_bsp.river_flow)"
     if cb.sky_composite(shader):
         return None, "cloud composite (gsky drift)"
     drawn = drawn_map(shader)
@@ -173,6 +175,22 @@ def shader_record(shader, index, model=False):
                "sotr": "shader transparent generic flags"}[shader.cls]]
     fade_src = _enum(n.get("framebuffer fade source"), SOURCES) if model else 0
     fade_par = bool(FADE_PARALLEL_ON and model and not fade_src and str(n.get("framebuffer fade mode") or "none") == "fade when parallel")
+    if model and _is_pc_scex(shader):
+        spath = (shader.path or "").lower()
+        if spath == PC_TP_SHIELD_SHADER:
+            mp = maps[i]
+            rec = _record(index, mp, fade_src, (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0))
+            rec["flags"] |= FADE_PARALLEL
+            return rec, "pc teleporter_shield base"
+        if spath == PC_TP_CONE_SHADER:
+            mp = {"u animation function": "slide", "u animation period": 6.0, "u animation scale": 1.0, "u animation source": "none",
+                  "v animation function": "one", "v animation source": "none",
+                  "rotation animation function": "one", "rotation animation source": "none",
+                  "map u offset": _f(maps[i], "map u offset"), "map v offset": _f(maps[i], "map v offset"),
+                  "map rotation": _f(maps[i], "map rotation")}
+            rec = _record(index, mp, fade_src, (_f(maps[i], "map u scale", 1.0) or 1.0, _f(maps[i], "map v scale", 1.0) or 1.0))
+            rec["flags"] |= FADE_PARALLEL
+            return rec, "pc teleporter_cone swirl"
     use, note = i, "drawn map"
     if not map_animates(maps[i]):
         same = [j for j in range(len(maps)) if j != i and maps[j]["map"] and maps[j]["map"].tag.index == maps[i]["map"].tag.index
@@ -287,6 +305,13 @@ MULTIPLIED_ONLY_PATHS = ("levels\\a10\\devices\\command display\\shaders\\",)   
 # (rasterizer_xbox_transparent_geometry.c:2164-2275); here the scrolling map is its own ADDED pass over the stub. pad[1] LAYER_ALWAYS: drawn on any model.
 EXTRA_LAYER_SHADERS = ("levels\\a30\\devices\\beam emitter\\shaders\\beam",)
 LAYER_ALWAYS = 2   # texanim_layer_t pad[1] (level.c TA_LAYER_ALWAYS): an added layer drawn whatever drives the model
+PC_TP_SHIELD_SHADER = "scenery\\teleporter_shield\\shaders\\teleporter_shield"
+PC_TP_CONE_SHADER = "scenery\\teleporter_base\\shaders\\teleporter_cone"
+
+
+def _is_pc_scex(shader):
+    return bool(shader and getattr(shader, "cls", None) == "scex" and getattr(shader, "tag", None)
+                and getattr(getattr(shader.tag, "m", None), "is_pc", False))
 
 
 # #107 (hardware report 2026-11-07, Gouache yes; Lead ruling): the b40 / c40 Library holograms. Their c40 tags MULTIPLY the scrolling band into the face (OpenCE
@@ -384,6 +409,33 @@ def layer_rows(shaders):
         if sh.cls == "sotr" and sh.path in MULTIPLIED_BAND_SHADERS:   # #107
             rows += multiplied_band_rows(i, sh, drawn[0], _maps(sh), _enum(n.get("framebuffer fade source"), SOURCES))
             continue
+        if _is_pc_scex(sh):
+            spath = (sh.path or "").lower()
+            maps = _maps(sh)
+            fade_src = _enum(n.get("framebuffer fade source"), SOURCES)
+            if spath == PC_TP_SHIELD_SHADER and len(maps) >= 1 and maps[0]["map"]:
+                dust_tag = maps[0]["map"].tag.index
+                for u_per, u_sc, v_per, v_sc in ((4.0, -1.0, 8.0, 0.5), (11.0, 1.0, 3.0, -1.0)):
+                    mp = {"u animation function": "slide", "u animation period": u_per, "u animation scale": u_sc, "u animation source": "none",
+                          "v animation function": "slide", "v animation period": v_per, "v animation scale": v_sc, "v animation source": "none",
+                          "rotation animation function": "one", "rotation animation source": "none",
+                          "map u offset": 0.0, "map v offset": 0.0, "map rotation": 0.0}
+                    rec = _record(i, mp, fade_src, (1.0, 1.0))
+                    rec["flags"] |= FADE_PARALLEL
+                    rec["mul"] = LAYER_ALWAYS
+                    rows.append((dust_tag, rec))
+                continue
+            if spath == PC_TP_CONE_SHADER and len(maps) >= 3 and maps[2]["map"]:
+                cone_tag = maps[2]["map"].tag.index
+                mp = {"u animation function": "slide", "u animation period": -4.5, "u animation scale": 1.0, "u animation source": "none",
+                      "v animation function": "one", "v animation source": "none",
+                      "rotation animation function": "one", "rotation animation source": "none",
+                      "map u offset": 0.37, "map v offset": 0.0, "map rotation": 0.0}
+                rec = _record(i, mp, fade_src, (_f(maps[2], "map u scale", 1.0) or 1.0, _f(maps[2], "map v scale", 1.0) or 1.0))
+                rec["flags"] |= FADE_PARALLEL
+                rec["mul"] = LAYER_ALWAYS
+                rows.append((cone_tag, rec))
+                continue
         import convert_bsp as cb
         if cb.colour_stage_index(sh) is not None:
             continue   # a colour-stage pick: the other maps are a modulator / scratch alpha in OpenCE, never an added layer

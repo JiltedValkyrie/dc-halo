@@ -188,8 +188,34 @@ def meter_pips(m, sprite, bd):
     y0, y1 = int(round(sprite[2] * h)), int(round(sprite[4] * h))
     if x1 <= x0 or y1 <= y0:
         return []
-    intensity = px[y0:y1, x0:x1, 0].astype(int)
-    coverage = px[y0:y1, x0:x1, 3].astype(int)
+    if getattr(m, "is_pc", False) and bd.get("format") != "a8y8":
+        # Halo CE PC hud_ammo_meters (a8r8g8b8) and hud_unit_meters (dxt5) store the
+        # 0..255 fill threshold gradient in alpha and coverage mask in RGB.
+        px = np.asarray(img.convert("RGBA"))
+        intensity = px[y0:y1, x0:x1, 3].astype(int)
+        coverage = px[y0:y1, x0:x1, :3].max(axis=2).astype(int)
+        covered = coverage >= COVERAGE_MIN
+        if intensity.shape[1] > 160 and len(np.unique(intensity[covered])) > 60:
+            # PC 2x continuous-gradient meters (shield, FRG/FT heat) emit <1px quads
+            # after 0.5x screen scale, leaving 1px PVR pepper holes. Masked 2x->1x downsample
+            # averages threshold strictly over covered pixels (discrete bullets stay untouched).
+            sh, sw = intensity.shape
+            ph, pw = sh & 1, sw & 1
+            if ph or pw:
+                intensity = np.pad(intensity, ((0, ph), (0, pw)), mode="edge")
+                coverage = np.pad(coverage, ((0, ph), (0, pw)), mode="constant", constant_values=0)
+                covered = coverage >= COVERAGE_MIN
+            cov_blk = coverage.reshape(intensity.shape[0] // 2, 2, intensity.shape[1] // 2, 2)
+            int_blk = intensity.reshape(intensity.shape[0] // 2, 2, intensity.shape[1] // 2, 2)
+            msk_blk = (cov_blk >= 64).astype(int)
+            msk_sum = msk_blk.sum(axis=(1, 3))
+            intensity = np.where(msk_sum > 0, (int_blk * msk_blk).sum(axis=(1, 3)) // np.maximum(msk_sum, 1), 0)
+            coverage = cov_blk.mean(axis=(1, 3)).astype(int)
+            # tol=0.45 (<0.5px) guarantees fitted band edges never drift across pixel centers.
+            return pips_of(np.where(coverage >= COVERAGE_MIN, intensity + 1, 0), tolerance=0.45, reach=2, coverage=coverage)
+    else:
+        intensity = px[y0:y1, x0:x1, 0].astype(int)
+        coverage = px[y0:y1, x0:x1, 3].astype(int)
     return pips_of(np.where(coverage >= COVERAGE_MIN, intensity + 1, 0), coverage=coverage)
 
 
@@ -204,7 +230,13 @@ def shape_pips(m, sprite, bd):
     y0, y1 = int(round(sprite[2] * h)), int(round(sprite[4] * h))
     if x1 <= x0 or y1 <= y0:
         return []
-    coverage = px[y0:y1, x0:x1, 3].astype(int)
+    if getattr(m, "is_pc", False):
+        # OpenCE hud_draw.c:1640 draws crosshairs with alpha_multiply_add (RGB luminance).
+        # Halo PC hud_reticle_warnings seq 9 (Rocket Warthog reload bar) stores its 4-dot
+        # bar in RGB while leaving stale/empty alpha; all other sequences have RGB == alpha.
+        coverage = px[y0:y1, x0:x1, :3].max(axis=2).astype(int)
+    else:
+        coverage = px[y0:y1, x0:x1, 3].astype(int)
     return pips_of(np.where(coverage >= COVERAGE_MIN, 1, 0), SHAPE_TOLERANCE, coverage=coverage)
 
 
@@ -254,6 +286,11 @@ def build(infos, m=None):
     for _, pips in meters:
         for alpha, xl0, xr0, y0, xl1, xr1, y1, cov in pips:
             out += struct.pack("<ffffffHH", xl0, xr0, y0, xl1, xr1, y1, alpha, cov)
+    if getattr(m, "is_pc", False) and (len(out) % 2048) >= 2016:
+        # F-MP-DISC-TAIL: keep PC hud_sprites.pak clear of the final 32 B of a 2048 B CD sector
+        # using unreferenced zero hud_pip_t (28 B) entries so hud_sprites_parse alignment holds.
+        while (len(out) % 2048) >= 2016:
+            out += b"\x00" * 28
     return bytes(out), len(tags), len(seqs), len(sprites), len(meters)
 
 
