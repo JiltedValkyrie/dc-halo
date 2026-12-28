@@ -23,7 +23,7 @@ import disc_profile  # noqa: E402  (config_value: environment, then config.local
 
 
 def ring_flag(name):
-    """F-RING-RELIEF, build time only, no player setting (11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY), RING_SUN (F-TITLE-SUN), RING_SHEEN (F-RING-SHEEN) likewise. RING_GLINT, the star test: unset is off."""
+    """F-RING-RELIEF, build time only, no player setting (11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY), RING_SUN (F-TITLE-SUN), RING_SHEEN (F-RING-SHEEN) likewise. RING_GLINT and RING_SEAMLESS: unset is off."""
     value=(disc_profile.config_value(name) or "").strip()
     return value in ("1","ON","on") if value or name not in ("RING_RELIEF","RING_SKY","RING_SUN","RING_SHEEN") else True
 
@@ -139,7 +139,10 @@ class Scene:
         if cls == b"soso":
             _,_,bitmap = self.dependency(off+164)
             image=self.bitmap(bitmap)
-            if self.relief:
+            if self.halo_ring and ring_flag("RING_SEAMLESS"):
+                import ring_seamless
+                image=ring_seamless.apply(image,inner=("inner" in name.lower() or image.height <= 128))
+            elif self.relief:
                 import ring_relief
                 image=ring_relief.apply(image)
             return self.texture(image,1024,True),0,u("<2f",off+156)
@@ -213,13 +216,16 @@ class Scene:
                 self.parts.append((texture,blend,output,triangles))
 
     relief=False
+    halo_ring=False
     def export(self):
         self.model(r"sky\sky_ui\sky_ui")
         scenario=self.g.tags[(b"scnr",r"levels\ui\ui")]
         count,scenery=self.reflexive(scenario+528)
         if count != 1: raise ValueError("Expected the UI Halo ring scenery")
         self.relief=ring_flag("RING_RELIEF")
+        self.halo_ring=True
         self.model(r"scenery\halo\halo",self.g.unpack("<3f",scenery+8),self.g.unpack("<3f",scenery+20))
+        self.halo_ring=False
         self.relief=False
         count,cameras=self.reflexive(scenario+1264)
         points={}
@@ -448,8 +454,12 @@ def main():
     write_logos(output)
     (output/"difficulty.argb").write_bytes(difficulty_icons(scene))   # 9 KB, the title menu's CPU frame blits it: no VRAM
     write_map_marks(output, scene)
-    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')} sky={ring_flag('RING_SKY')} sun={ring_flag('RING_SUN')} sheen={ring_flag('RING_SHEEN')}"
+    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')} sky={ring_flag('RING_SKY')} sun={ring_flag('RING_SUN')} sheen={ring_flag('RING_SHEEN')} seamless={ring_flag('RING_SEAMLESS')}"
     relief_files=[ROOT/"tools"/"assets"/"ring_relief.py",ROOT/"tools"/"assets"/"data"/"ring_hull_shade.png"]
+    if ring_flag("RING_SEAMLESS"):
+        import ring_seamless
+        relief_files.append(ROOT/"tools"/"assets"/"ring_seamless.py")
+        relief_files.extend(ring_seamless.patch_files())
     fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()+flags.encode()+b"".join(f.read_bytes() for f in relief_files)).hexdigest()
     stamp=output/"scene-manifest.json"
     if stamp.exists() and json.loads(stamp.read_text()).get("fingerprint")==fingerprint and (output/"scene.bin").exists():
